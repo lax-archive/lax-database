@@ -34,6 +34,7 @@
   "requiredByProofs": [
     "Lax183560",
     "Lax228581",
+    "Lax228581Proofs",
     "Lax429075",
     "Lax434930",
     "Lax434930Proofs"
@@ -201,14 +202,14 @@
       "sections": [
         {
           "title": "Proof dependencies",
-          "markdown": "The deduction uses the classical hardness of unary 3-Partition, the two\ndirections of the base scheduling reduction, the polynomial-time writer for\nthe expanded skeleton and graph, the extraction of first-compression\nobservations, and the construction of a contraction sequence in the\npositive case. These six statements are open in the proof network.\nThe recursive load bounds, the red-neighbor count, the lift of skeleton bags,\nand the final choice of constants have separate proofs."
+          "markdown": "The formal deduction uses three statements whose proofs are still open in\nthe archive. These are the hardness of unary 3-Partition, the\npolynomial-time graph writer with its bounded skeleton decomposition, and\nthe positive-case contraction sequence. Both directions of the base\nscheduling reduction, the recursive load bounds, the extraction and\ncounting of red neighbors, the lift of skeleton bags, and the final choice\nof constants have separate proofs."
         }
       ],
       "imports": [
         "Lax833301.Instances"
       ],
       "mathlibImports": [],
-      "sourceText": "import Lax833301.Instances\n\n/-!\n---\ntitle: Constant-factor hardness at bounded pathwidth\ntype: theorem\n---\nFor each fixed real $c\\ge 1$ there are positive integers $k,p$ such that it\nis NP-hard to distinguish graphs of twin-width at most $k$ from graphs of\ntwin-width greater than $ck$. A path decomposition of width at most $p$ is\npart of the input on both sides of the promise.\n\n# Proof dependencies\n\nThe deduction uses the classical hardness of unary 3-Partition, the two\ndirections of the base scheduling reduction, the polynomial-time writer for\nthe expanded skeleton and graph, the extraction of first-compression\nobservations, and the construction of a contraction sequence in the\npositive case. These six statements are open in the proof network.\nThe recursive load bounds, the red-neighbor count, the lift of skeleton bags,\nand the final choice of constants have separate proofs.\n-/\n\nnamespace Lax833301.GapHardness\n\naxiom hardness (c : ℝ) (hc : 1 ≤ c) :\n  ∃ k p : ℕ, 0 < k ∧ 0 < p ∧ Instances.GapHard c k p\n\nend Lax833301.GapHardness\n",
+      "sourceText": "import Lax833301.Instances\n\n/-!\n---\ntitle: Constant-factor hardness at bounded pathwidth\ntype: theorem\n---\nFor each fixed real $c\\ge 1$ there are positive integers $k,p$ such that it\nis NP-hard to distinguish graphs of twin-width at most $k$ from graphs of\ntwin-width greater than $ck$. A path decomposition of width at most $p$ is\npart of the input on both sides of the promise.\n\n# Proof dependencies\n\nThe formal deduction uses three statements whose proofs are still open in\nthe archive. These are the hardness of unary 3-Partition, the\npolynomial-time graph writer with its bounded skeleton decomposition, and\nthe positive-case contraction sequence. Both directions of the base\nscheduling reduction, the recursive load bounds, the extraction and\ncounting of red neighbors, the lift of skeleton bags, and the final choice\nof constants have separate proofs.\n-/\n\nnamespace Lax833301.GapHardness\n\naxiom hardness (c : ℝ) (hc : 1 ≤ c) :\n  ∃ k p : ℕ, 0 < k ∧ 0 < p ∧ Instances.GapHard c k p\n\nend Lax833301.GapHardness\n",
       "statements": [
         {
           "id": "Lax833301.GapHardness.hardness",
@@ -425,7 +426,7 @@
       "mathlibImports": [
         "Mathlib.Data.Nat.Log"
       ],
-      "sourceText": "import Lax833301.Schedules\nimport Lax833301.ThreePartition\nimport Mathlib.Data.Nat.Log\n\n/-!\n---\ntitle: The item, name, and size tracks\ntype: definition\n---\nEach item has a lock interval, a binary name of common length, and the size\nword $(ab)^{a_i}$. Boundary probes delimit $3m$ windows. The name track can\noffer one bit per stage. The size track offers $2mb$ alternating slots, with\nevery third window boundary in the overlap between consecutive bins.\n-/\n\nnamespace Lax833301.Tracks\n\nopen Schedules ThreePartition\n\nabbrev items (I : Instance) := 3*I.m\ndef nameLength (I : Instance) := Nat.clog 2 (items I)\nabbrev stages (I : Instance) := items I * nameLength I\nabbrev slots (I : Instance) := 2*I.m*I.b\n\nabbrev Blocker (I : Instance) := Fin (items I) ⊕ (Fin (stages I + 1) × Fin 4) ⊕ Fin (slots I)\nabbrev Fixed (I : Instance) := Fin 4 ⊕ (Fin (stages I) × Bool) ⊕ (Blocker I × Bool)\nabbrev Probe (I : Instance) := Fin (items I + 1) ⊕ (Fin (items I) × Fin (nameLength I)) ⊕\n  (Σ i : Fin (items I), Fin (2*I.size i))\n\n/-- Natural-number labels used to specify consecutive pairs on the tracks. -/\ninductive Label where\n  | entry | exit | gate | collector\n  | stage (u : ℕ) (endOfStage : Bool)\n  | item (i : ℕ) (close : Bool)\n  | name (u r : ℕ) (close : Bool)\n  | slot (v : ℕ) (close : Bool)\n  | boundary (j : ℕ)\n  | bit (i u : ℕ)\n  | letter (i v : ℕ)\n  deriving DecidableEq\n\ndef endpoint {I : Instance} (b : Blocker I) (close : Bool) : Label :=\n  match b with\n  | .inl i => .item i close\n  | .inr (.inl (u,r)) => .name u r close\n  | .inr (.inr v) => .slot v close\n\ndef fixedLabel {I : Instance} : Fixed I → Label\n  | .inl j => match j.val with\n    | 0 => .entry | 1 => .exit | 2 => .gate | _ => .collector\n  | .inr (.inl (u,e)) => .stage u e\n  | .inr (.inr (b,c)) => endpoint b c\n\ndef probeLabel {I : Instance} : Probe I → Label\n  | .inl j => .boundary j\n  | .inr (.inl (i,u)) => .bit i u\n  | .inr (.inr ⟨i,v⟩) => .letter i v\n\ndef nameKind (r : Fin 4) : Kind := ⟨3+r.val, by omega⟩\n\ndef color {I : Instance} : Blocker I → Kind\n  | .inl _ => 2\n  | .inr (.inl (_,r)) => nameKind r\n  | .inr (.inr v) => if v.val % 2 = 0 then 1 else 0\n\ndef test {I : Instance} : Probe I → Kind\n  | .inl _ => 2\n  | .inr (.inl (i,u)) =>\n    let bit := (i.val.testBit u.val).toNat\n    nameKind ⟨2*((u.val+1)%2)+bit, by cases h : i.val.testBit u.val <;> simp [bit,h] <;> omega⟩\n  | .inr (.inr ⟨_,v⟩) => if v.val % 2 = 0 then 0 else 1\n\nabbrev Edges := List (Label × Label)\n\ndef chain (xs : List Label) : Edges := xs.zip xs.tail\n\ndef itemArcs (I : Instance) (i : Fin (items I)) : Edges :=\n  let bits := (List.range (nameLength I)).map (Label.bit i)\n  let letters := (List.range (2*I.size i)).map (Label.letter i)\n  [(Label.gate, .item i false), (.item i true, .collector), (.item i false, .item i true)] ++\n    chain ([.item i false] ++ bits ++ letters ++ [.item i true])\n\ndef stageArcs (I : Instance) (u : ℕ) : Edges :=\n  let h := nameLength I\n  let parity := (u % h + 1) % 2\n  let replacements := (List.range 4).flatMap fun r =>\n    let newOpen := Label.name (u+1) r false\n    let oldClose := Label.name u r true\n    let other := if r/2 = parity then r ^^^ 1 else r\n    [(Label.stage u false, newOpen), (.stage u false, oldClose),\n     (newOpen, .stage u true), (oldClose, .stage u true),\n     (newOpen, .name u other true)]\n  let nextStage := if (u+1) % h = 0 then\n    [(.stage u true, .boundary ((u+1)/h))] ++\n      (if u+1 < stages I then [(.boundary ((u+1)/h), .stage (u+1) false)] else [])\n    else [(.stage u true, .stage (u+1) false)]\n  replacements ++ nextStage\n\ndef arcs (I : Instance) : Edges :=\n  let m := I.m\n  let b := I.b\n  let n := slots I\n  let last := stages I\n  let frame : Edges := [(.boundary 0, .gate), (.collector, .boundary (items I)),\n    (.boundary 0,.stage 0 false), (.entry,.slot 0 false), (.slot 0 false,.boundary 0),\n    (.boundary (items I), .slot (n-1) true), (.slot (n-1) true, .exit)]\n  let nameEnds := (List.range 4).flatMap fun r =>\n    [(Label.entry, .name 0 r false), (.name 0 r false,.boundary 0),\n     (.boundary (items I), .name last r true), (.name last r true,.exit)]\n  let nameIntervals := (List.range (last+1)).flatMap fun u =>\n    (List.range 4).map fun r => (Label.name u r false, Label.name u r true)\n  let sizeTrack := [Label.slot 0 false] ++ ((List.range (n-1)).flatMap fun v =>\n    [Label.slot (v+1) false, .slot v true]) ++ [.slot (n-1) true]\n  let binArcs := (List.range (m-1)).flatMap fun j =>\n    let k := 2*(j+1)*b\n    [(Label.slot k false,.boundary (3*(j+1))), (.boundary (3*(j+1)),.slot (k-1) true)]\n  frame ++ nameEnds ++ nameIntervals ++ (List.finRange (items I)).flatMap (itemArcs I) ++\n    (List.range last).flatMap (stageArcs I) ++ chain sizeTrack ++\n    (List.range n).map (fun v => (Label.slot v false, Label.slot v true)) ++ binArcs\n\nnoncomputable def template (I : Instance) : Template where\n  Fixed := Fixed I\n  Probe := Probe I\n  Blocker := Blocker I\n  entry := .inl 0\n  exit := .inl 1\n  collector := .inl 3\n  opening b := .inr (.inr (b,false))\n  closing b := .inr (.inr (b,true))\n  color := color\n  test := test\n  arc u v := (Sum.elim fixedLabel probeLabel u, Sum.elim fixedLabel probeLabel v) ∈ arcs I\n\nend Lax833301.Tracks\n",
+      "sourceText": "import Lax833301.Schedules\nimport Lax833301.ThreePartition\nimport Mathlib.Data.Nat.Log\n\n/-!\n---\ntitle: The item, name, and size tracks\ntype: definition\n---\nEach item has a lock interval, a binary name of common length, and the size\nword $(ab)^{a_i}$. Boundary probes delimit $3m$ windows. The name track can\noffer one bit per stage. The size track offers $2mb$ alternating slots, with\nevery third window boundary in the overlap between consecutive bins.\n-/\n\nnamespace Lax833301.Tracks\n\nopen Schedules ThreePartition\n\nabbrev items (I : Instance) := 3*I.m\ndef nameLength (I : Instance) := Nat.clog 2 (items I)\nabbrev stages (I : Instance) := items I * nameLength I\nabbrev slots (I : Instance) := 2*I.m*I.b\n\nabbrev Blocker (I : Instance) := Fin (items I) ⊕ (Fin (stages I + 1) × Fin 4) ⊕ Fin (slots I)\nabbrev Fixed (I : Instance) := Fin 4 ⊕ (Fin (stages I) × Bool) ⊕ (Blocker I × Bool)\nabbrev Probe (I : Instance) := Fin (items I + 1) ⊕ (Fin (items I) × Fin (nameLength I)) ⊕\n  (Σ i : Fin (items I), Fin (2*I.size i))\n\n/-- Natural-number labels used to specify consecutive pairs on the tracks. -/\ninductive Label where\n  | entry | exit | gate | collector\n  | stage (u : ℕ) (endOfStage : Bool)\n  | item (i : ℕ) (close : Bool)\n  | name (u r : ℕ) (close : Bool)\n  | slot (v : ℕ) (close : Bool)\n  | boundary (j : ℕ)\n  | bit (i u : ℕ)\n  | letter (i v : ℕ)\n  deriving DecidableEq\n\ndef endpoint {I : Instance} (b : Blocker I) (close : Bool) : Label :=\n  match b with\n  | .inl i => .item i close\n  | .inr (.inl (u,r)) => .name u r close\n  | .inr (.inr v) => .slot v close\n\ndef fixedLabel {I : Instance} : Fixed I → Label\n  | .inl j => match j.val with\n    | 0 => .entry | 1 => .exit | 2 => .gate | _ => .collector\n  | .inr (.inl (u,e)) => .stage u e\n  | .inr (.inr (b,c)) => endpoint b c\n\ndef probeLabel {I : Instance} : Probe I → Label\n  | .inl j => .boundary j\n  | .inr (.inl (i,u)) => .bit i u\n  | .inr (.inr ⟨i,v⟩) => .letter i v\n\ndef nameKind (r : Fin 4) : Kind := ⟨3+r.val, by omega⟩\n\ndef color {I : Instance} : Blocker I → Kind\n  | .inl _ => 2\n  | .inr (.inl (_,r)) => nameKind r\n  | .inr (.inr v) => if v.val % 2 = 0 then 1 else 0\n\ndef test {I : Instance} : Probe I → Kind\n  | .inl _ => 2\n  | .inr (.inl (i,u)) =>\n    let bit := (i.val.testBit u.val).toNat\n    nameKind ⟨2*((u.val+1)%2)+bit, by cases h : i.val.testBit u.val <;> simp [bit,h] <;> omega⟩\n  | .inr (.inr ⟨_,v⟩) => if v.val % 2 = 0 then 0 else 1\n\ndef itemSize (I : Instance) (i : ℕ) : ℕ :=\n  if h : i < items I then I.size ⟨i,h⟩ else 0\n\n/-- The first size blocker of the next bin opens before the common boundary;\nthe last size blocker of the preceding bin closes after it. -/\ndef binBoundary (I : Instance) (j k : ℕ) : Prop :=\n  0 < j ∧ j < items I ∧ j % 3 = 0 ∧ k = 2*(j/3)*I.b\n\ndef crossed (I : Instance) (u r : ℕ) : ℕ :=\n  if r/2 = (u % nameLength I + 1) % 2 then r ^^^ 1 else r\n\n/-- Consecutive track events and the additional precedence arcs, tested on\nlabels of actual events. Indices in labels start at zero. -/\ndef precedes (I : Instance) : Label → Label → Prop\n  | .entry, .slot v false => v = 0\n  | .entry, .name u _ false => u = 0\n  | .gate, .item _ false => True\n  | .item _ true, .collector => True\n  | .collector, .boundary j => j = items I\n  | .boundary j, .gate => j = 0\n  | .item i false, .item k true => i = k\n  | .item i false, .bit k u => i = k ∧ u = 0\n  | .bit i u, .bit k v => i = k ∧ v = u+1\n  | .bit i u, .letter k v => i = k ∧ u+1 = nameLength I ∧ v = 0\n  | .letter i v, .letter k w => i = k ∧ w = v+1\n  | .letter i v, .item k true => i = k ∧ v+1 = 2*itemSize I i\n  | .name u _ false, .boundary j => u = 0 ∧ j = 0\n  | .boundary j, .name u _ true => j = items I ∧ u = stages I\n  | .name u _ true, .exit => u = stages I\n  | .name u r false, .name v s true =>\n    (u = v ∧ r = s) ∨ (u = v+1 ∧ s = crossed I v r)\n  | .stage u false, .name v _ c => v = if c then u else u+1\n  | .name v _ c, .stage u true => v = if c then u else u+1\n  | .stage u true, .stage v false => v = u+1 ∧ v % nameLength I ≠ 0\n  | .boundary j, .stage u false => u = j * nameLength I\n  | .stage u true, .boundary j => u+1 = j * nameLength I\n  | .slot v false, .boundary j => (v = 0 ∧ j = 0) ∨ binBoundary I j v\n  | .boundary j, .slot v true =>\n    (j = items I ∧ v+1 = slots I) ∨ binBoundary I j (v+1)\n  | .slot v true, .exit => v+1 = slots I\n  | .slot v false, .slot w false => v = 0 ∧ w = 1\n  | .slot v false, .slot w true => v = w ∨ v = w+1\n  | .slot v true, .slot w false => w = v+2\n  | .slot v true, .slot w true => w = v+1 ∧ w+1 = slots I\n  | _, _ => False\n\nnoncomputable def template (I : Instance) : Template where\n  Fixed := Fixed I\n  Probe := Probe I\n  Blocker := Blocker I\n  entry := .inl 0\n  exit := .inl 1\n  collector := .inl 3\n  opening b := .inr (.inr (b,false))\n  closing b := .inr (.inr (b,true))\n  color := color\n  test := test\n  arc u v := precedes I (Sum.elim fixedLabel probeLabel u) (Sum.elim fixedLabel probeLabel v)\n\nend Lax833301.Tracks\n",
       "statements": []
     }
   ],
@@ -448,6 +449,20 @@
       "description": "Compose a hypothetical polynomial-time separator with the promise reduction\nfor an arbitrary NP language."
     },
     {
+      "id": "Lax833301Proofs.BaseCompleteness.pack",
+      "path": "proofs/Lax833301Proofs/BaseCompleteness.lean",
+      "conclusion": "Lax833301.BaseSchedule.pack",
+      "assumptions": [],
+      "description": "Order the three items of each bin in consecutive windows. Each name stage\noffers its item's bit and the size slots offer its alternating word. The\nresulting schedule has at most 11 active blockers. For arcs outside the\ncollector, the frontier injects into a fixed finite set of labels."
+    },
+    {
+      "id": "Lax833301Proofs.BaseSoundness.unpack",
+      "path": "proofs/Lax833301Proofs/BaseSoundness.lean",
+      "conclusion": "Lax833301.BaseSchedule.unpack",
+      "assumptions": [],
+      "description": "Each item fills all the name stages of its window. Distinct binary names\ntherefore occupy distinct windows. The alternating letters biject with all\nsize slots, and the three windows of each bin use exactly its slots."
+    },
+    {
       "id": "Lax833301Proofs.Constants.depth",
       "path": "proofs/Lax833301Proofs/Constants.lean",
       "conclusion": "Lax833301.Constants.depth",
@@ -460,6 +475,13 @@
       "conclusion": "Lax833301.Constants.fiber",
       "assumptions": [],
       "description": "Take $n=D+A+300$, $t=16n$ and $\\ell=4n$. Then $Dt^2+3<n^4\\le2^{4n}$,\nwhile $(2D+1)(12n)^2> D(16n)^2$."
+    },
+    {
+      "id": "Lax833301Proofs.FiberObservation.observe",
+      "path": "proofs/Lax833301Proofs/FiberObservation.lean",
+      "conclusion": "Lax833301.FiberObservation.observe",
+      "assumptions": [],
+      "description": "Take the first compression time of each event in a width-bounded partition\nsequence. Every arc increases this time. The two terminals are extremal in\neach replacement, and the parts containing the active markers witness the\nred-neighbor observations at each cut."
     },
     {
       "id": "Lax833301Proofs.GraphOutput.write",
@@ -540,8 +562,8 @@
   ],
   "capture": {
     "formatVersion": 1,
-    "digest": "7408565ac191a83b47598ba3b9c6e5322d0563713e0cb62579c00a1f8f5a5437",
-    "sourceCommit": "105424a04845e6ae39ab386a4684a55c234ed8f7",
+    "digest": "a29a3b608c5d827a3fc06bd02ff38fc2dd9d17651e05f51230e4515a435f1784",
+    "sourceCommit": "b78f11cef1dda319758e8d64e1918a5ef6ee06bc",
     "leanToolchain": "leanprover/lean4:v4.33.0",
     "mathlibCommit": "db584cd6d46c92f209a44c0f1c829460d327499d",
     "files": [
@@ -717,13 +739,13 @@
       },
       {
         "path": "concepts/ir/Lax833301/Tracks.c",
-        "bytes": 94142,
-        "sha256": "da2068f18e3d30fba996e33dcd09d82e61e73dd9ac60200a0f36a814045ecfb4"
+        "bytes": 47483,
+        "sha256": "3859077811ae06201ec682c6f598ac0176b7fcece640fb88f54445eee7073caa"
       },
       {
         "path": "concepts/ir/Lax833301/Tracks.c.hash",
         "bytes": 16,
-        "sha256": "5a2e822141cae95fd4cd1a859af8676ac22075483686a58d0cb7fef646b23537"
+        "sha256": "aacac2195cf55ded4986e3d308575ff15b1de33cf2ff053f79f54dde8288afc2"
       },
       {
         "path": "concepts/ir/Lax833301.c",
@@ -783,7 +805,7 @@
       {
         "path": "concepts/lib/Lax833301/Approximation.trace",
         "bytes": 2343,
-        "sha256": "83e6f3c28b6d482cb27b35f6a017f201d6f737bddfd07176480353325bf58032"
+        "sha256": "915b8d0b3311d5bbafca1ad0e651c7fac0e619cd3fdce066a82c2dce5ae57d7b"
       },
       {
         "path": "concepts/lib/Lax833301/BaseSchedule.ilean",
@@ -808,7 +830,7 @@
       {
         "path": "concepts/lib/Lax833301/BaseSchedule.trace",
         "bytes": 2326,
-        "sha256": "68e9d65ab1db8c3234ec7c727f13f7523d6adad0b5ccf2e25030ac0c3ed0330e"
+        "sha256": "f482903d41c46bca1d8793e79e83ea502675f13a0b49bbcb8eb5039f05f43383"
       },
       {
         "path": "concepts/lib/Lax833301/Constants.ilean",
@@ -858,7 +880,7 @@
       {
         "path": "concepts/lib/Lax833301/ContractionBounds.trace",
         "bytes": 2519,
-        "sha256": "6ff2276f7d6e7702bd1378a3b25b014f2fc98f1f284b9aaeb44805abe31dd5ab"
+        "sha256": "925779a56f5ee517f9a74499b0b4579f9629a472a6f753f28c3ff8e4ec8a1ec7"
       },
       {
         "path": "concepts/lib/Lax833301/Expansion.ilean",
@@ -908,7 +930,7 @@
       {
         "path": "concepts/lib/Lax833301/FiberObservation.trace",
         "bytes": 2512,
-        "sha256": "1e793f54a374213849fefd28266c58041148392fa6669a87e4840667f1277187"
+        "sha256": "e4a128e596d416dd522cd053c8d4f19f218d794a4ef5d9b2abe263c32396d544"
       },
       {
         "path": "concepts/lib/Lax833301/GapHardness.ilean",
@@ -922,18 +944,18 @@
       },
       {
         "path": "concepts/lib/Lax833301/GapHardness.olean",
-        "bytes": 8816,
-        "sha256": "2503f07522158e3f16a5992aa387904ad9de56fbd0e3ed62481bc8f716d2886a"
+        "bytes": 8784,
+        "sha256": "d5df92dda98d963f7c2791ebb7f73635be610b35cd402c420279a186467a8f2b"
       },
       {
         "path": "concepts/lib/Lax833301/GapHardness.olean.hash",
         "bytes": 16,
-        "sha256": "df628ccf1e0cc43ba8843af05db23e451803e730760d2eaa08af433dea5b5c3e"
+        "sha256": "f542aaeb1bda32875a4a8fe75b28d6dd8942e90138c8cefe7f19ca4708374cbc"
       },
       {
         "path": "concepts/lib/Lax833301/GapHardness.trace",
         "bytes": 2325,
-        "sha256": "4f7ac220729a1e1aa8861175dcfbf59fc3370132981e97538bd870dc7ed1da8c"
+        "sha256": "511eeee8ea212ddff6bc8211f16fa9f03e09cbd63cc1a4d6615c8ffacde83050"
       },
       {
         "path": "concepts/lib/Lax833301/GraphOutput.ilean",
@@ -958,7 +980,7 @@
       {
         "path": "concepts/lib/Lax833301/GraphOutput.trace",
         "bytes": 2663,
-        "sha256": "8995d43c2f7ec4e42473c0692dc6155f9c53308405b2c026b1f574fdb407a240"
+        "sha256": "8b367b66ec7bba2952047557bd9b11467cb812a531d65d9ba7077514115eb599"
       },
       {
         "path": "concepts/lib/Lax833301/Instances.ilean",
@@ -1133,7 +1155,7 @@
       {
         "path": "concepts/lib/Lax833301/SkeletonOutput.trace",
         "bytes": 2678,
-        "sha256": "3637529c861618b19c4b13580bae5b2dfe10abcae3e266c3937a1e6b89bee451"
+        "sha256": "9d31dfa103ab392897b1733822bf9abfa3c12e90f1d90eb25ea99e84fad311fd"
       },
       {
         "path": "concepts/lib/Lax833301/ThreePartition.ilean",
@@ -1162,28 +1184,28 @@
       },
       {
         "path": "concepts/lib/Lax833301/Tracks.ilean",
-        "bytes": 21143,
-        "sha256": "1bab89eec63ed932429614e15fe229b8ff571e135c5767121e959262620e945d"
+        "bytes": 19614,
+        "sha256": "1c20be10300cf6d93000169721231b51ed32efcd62d47a4b68c2f1ee355911f4"
       },
       {
         "path": "concepts/lib/Lax833301/Tracks.ilean.hash",
         "bytes": 16,
-        "sha256": "f61c1c2f3347147d087ab73acd4127c494eee5053052fd60d8a98ac5982d9f1e"
+        "sha256": "434b6290a59b0610feecb758ecb7906fc575fc43f49f58632cb20fe7afc7f1c7"
       },
       {
         "path": "concepts/lib/Lax833301/Tracks.olean",
-        "bytes": 606328,
-        "sha256": "0d95b44ee6c181c7b30d94d395c55f7272252095a7a5a13f11925df71d9cdc43"
+        "bytes": 596296,
+        "sha256": "bbcce03572611af186d0c83524dc2692f0a3dda344946731de0c38e08ccc8d0e"
       },
       {
         "path": "concepts/lib/Lax833301/Tracks.olean.hash",
         "bytes": 16,
-        "sha256": "f6df052a740d841f6255e8b7dae544e181b2ec39eff648bd9895f689259c12f0"
+        "sha256": "817b3caa16d221cd5eff89d5547abc949b2632e88c012d673cebe05210ced705"
       },
       {
         "path": "concepts/lib/Lax833301/Tracks.trace",
         "bytes": 2597,
-        "sha256": "61643032065e0ed0642fca01ca5cf528cd91ff9c8d62762a2f74313de31830ea"
+        "sha256": "5374a13828d20ae8956d52d6aab50266b114137ce6319cf5a8cdaa7775c9cf19"
       },
       {
         "path": "concepts/lib/Lax833301.ilean",
@@ -1208,7 +1230,7 @@
       {
         "path": "concepts/lib/Lax833301.trace",
         "bytes": 4822,
-        "sha256": "d8d33fd7769a9525dcc26380ee747076059004ba8a1675ee7121bbffa38fe6e5"
+        "sha256": "cc85ac9c1bc57efe752778dda4eec7cc2e12b50c04122f04143b223819842b46"
       },
       {
         "path": "concepts/package/lake-manifest.json",
@@ -1257,8 +1279,8 @@
       },
       {
         "path": "concepts/package/Lax833301/GapHardness.lean",
-        "bytes": 1056,
-        "sha256": "d531629b5131a9b5c5c24b0cdd4531f94c66036bedf48a3e0e0b0c3de4bf1996"
+        "bytes": 1026,
+        "sha256": "85051219a9823be8b56975159c3ee1c147ffd4b728a2bc73d2fbfbebeed1d3df"
       },
       {
         "path": "concepts/package/Lax833301/GraphOutput.lean",
@@ -1307,8 +1329,8 @@
       },
       {
         "path": "concepts/package/Lax833301/Tracks.lean",
-        "bytes": 5226,
-        "sha256": "675489f4a2c54b148986ff19fc7d5b34e2ce4e5d0bd710160164744be056a19f"
+        "bytes": 5035,
+        "sha256": "7fab783f661df7edb420e6d46d62585531ce5f844f54d8c659d2dea76c0826f8"
       },
       {
         "path": "concepts/package/Lax833301.lean",
@@ -1322,8 +1344,8 @@
       },
       {
         "path": "paper/graph.tex",
-        "bytes": 12090,
-        "sha256": "2ce4e0e7c0a9a32010bde1bd836438836c2043184463d1c2cb24d4e2ac12c6e7"
+        "bytes": 12167,
+        "sha256": "e24a2997f5896a5b550de92c004f9dbb8d60cd6f0a2aaae4a4a07b1b96115c26"
       },
       {
         "path": "paper/main.tex",
@@ -1332,8 +1354,8 @@
       },
       {
         "path": "paper/schedule.tex",
-        "bytes": 13229,
-        "sha256": "fce7a0730fc9850be46952b3827b3ea14611b9e8ad5efed7393f7fa6675c79ec"
+        "bytes": 13348,
+        "sha256": "dcb0eff4a077074bda46ffd77a5828bcf6963c487f3510491af5ef9df1655f6e"
       },
       {
         "path": "proofs/ir/Lax833301Proofs/Amplification.c",
@@ -1356,6 +1378,56 @@
         "sha256": "f12be03320b493ee04151f694aecedf8ba83e7232209c4bbe08a2c1fc631a076"
       },
       {
+        "path": "proofs/ir/Lax833301Proofs/BaseBounds.c",
+        "bytes": 8787,
+        "sha256": "ba8c4a99a635c6eee5f5f16cef00fadaded3b1c11cb2d021a1bebc1fa9bdb541"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/BaseBounds.c.hash",
+        "bytes": 16,
+        "sha256": "4a391afe6971cde030150d9614b98bf1fa51ad6c9907f7f4b387447a921c14ce"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/BaseCompleteness.c",
+        "bytes": 1639,
+        "sha256": "35e13e0c1cc47b995ed685bff94ae9d4f8e31e4ca3f12ff99932cfe130792b45"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/BaseCompleteness.c.hash",
+        "bytes": 16,
+        "sha256": "7af75dd55292cf96d3b60e0578ecbab1f1198d4bd57720d727e998b4274f4ce8"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/BaseSoundness.c",
+        "bytes": 1384,
+        "sha256": "674611b48a2a232bfdebaaf45d008e79cea4e00fdd104fd352324423af662695"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/BaseSoundness.c.hash",
+        "bytes": 16,
+        "sha256": "1d3a2fca60a6523eb4866401d97d3d17610bd48d02d041ca760dd6c235286ed6"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/Calendar.c",
+        "bytes": 69610,
+        "sha256": "489d5a2505f8a07e701c16ca368a52d154990558a7c985ba8b8f15bd3b9a9c6a"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/Calendar.c.hash",
+        "bytes": 16,
+        "sha256": "75c79c7231024e694a2bba559e47ad8e024f2367dccac7aabe9fbf00f89d4b0c"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/Compression.c",
+        "bytes": 38282,
+        "sha256": "cf9c0d171aa3091dda8f6df3a9d3e732e054cc59def8eb2c6780d86fb9cfb3ed"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/Compression.c.hash",
+        "bytes": 16,
+        "sha256": "bc85ec38376636d8b2478488416e4c2c568c5cd7423cf374f97dabcc8639e6c0"
+      },
+      {
         "path": "proofs/ir/Lax833301Proofs/Constants.c",
         "bytes": 1552,
         "sha256": "894bef74e73637c3f335212476430fb49b7310e9c6e5a1fb049f0c9eccf1152b"
@@ -1364,6 +1436,26 @@
         "path": "proofs/ir/Lax833301Proofs/Constants.c.hash",
         "bytes": 16,
         "sha256": "a48c928873eee2dced2cf02c28924a8568fddc63a034a4ebef524e2bcc422e70"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/FiberObservation.c",
+        "bytes": 4918,
+        "sha256": "745db8be8dc69ae44f86e8aa8dcc81a98bf63117119b988a49aeb6e3f7abadce"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/FiberObservation.c.hash",
+        "bytes": 16,
+        "sha256": "4e06c1d49615ae0ae45833621875996744005d2b921eef2f73a10b1f29a52fb7"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/Frontier.c",
+        "bytes": 97566,
+        "sha256": "cf4ef89bbf0fabdd6bb6547a84f25784d97c0f3aa228af5eb2841930e46992e7"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/Frontier.c.hash",
+        "bytes": 16,
+        "sha256": "5570e3482ca66c0a2a986af722c85a80ba736d7458ae3d7f87e38ede9c8a7ce3"
       },
       {
         "path": "proofs/ir/Lax833301Proofs/GraphOutput.c",
@@ -1386,6 +1478,16 @@
         "sha256": "1ad759d447e7944a5e2db738dc6168a14cc1b6824ae72b59aebb5a7f42f35350"
       },
       {
+        "path": "proofs/ir/Lax833301Proofs/Partitions.c",
+        "bytes": 3715,
+        "sha256": "57c0789026a205808333899309d6fc6329f1ad975eda5f94735fe781a210d5a9"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/Partitions.c.hash",
+        "bytes": 16,
+        "sha256": "8674131b6c10759150ab1b80c4e88c81dac32ff54bdc3d17eafa7ea7f725e101"
+      },
+      {
         "path": "proofs/ir/Lax833301Proofs/PathBags.c",
         "bytes": 26322,
         "sha256": "a7375f35f8cc25198c3ee73caa704933956da275951ca14b40037d6012e208ca"
@@ -1394,6 +1496,16 @@
         "path": "proofs/ir/Lax833301Proofs/PathBags.c.hash",
         "bytes": 16,
         "sha256": "022d356bf1e0c0dca270941296c427b4d296851e7a57d8e8f1becc57dfd8a89a"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/Placement.c",
+        "bytes": 1379,
+        "sha256": "e20b3eea3d37a5a3beb7d051210a4375d9862ea5ebff1405df0ebd3fc08fe189"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/Placement.c.hash",
+        "bytes": 16,
+        "sha256": "cf006eeb3fcbb6bcd4e6eade6ebc1b5bbc155062ec7c9fb1410870ff097c9aa2"
       },
       {
         "path": "proofs/ir/Lax833301Proofs/Reading.c",
@@ -1426,14 +1538,54 @@
         "sha256": "2777a7de30ef6610b673c45c3f34160f5a00cea6b9d63fe9c7b955d647c63b5b"
       },
       {
+        "path": "proofs/ir/Lax833301Proofs/TrackClocks.c",
+        "bytes": 1629,
+        "sha256": "d2ecec2224791aabbf7e337f778f7ed77f92b32c5e27eb713cb4c8fe33230109"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/TrackClocks.c.hash",
+        "bytes": 16,
+        "sha256": "f8300242426d40356f53e45afa49648cd99de9326ccf66523f685b591911565e"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/TrackNames.c",
+        "bytes": 3153,
+        "sha256": "2f99fbaee07699581929a42e5cf20a729e28f5ea1ea672c5d16876b88e33738f"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/TrackNames.c.hash",
+        "bytes": 16,
+        "sha256": "6ae9f888a13a062c4d2bf56589f0c0b88397d710f1b6bfa3ec59e8d8cf919ada"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/TrackSizes.c",
+        "bytes": 5520,
+        "sha256": "f6e8404018a6d5614ac8844235e94e89dd956b505163c56c9b6f834000a5e038"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/TrackSizes.c.hash",
+        "bytes": 16,
+        "sha256": "b193062fe90fcde58b55518221bbc3083fd28d0bb1b8db32268381b360169ddc"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/TrackStructure.c",
+        "bytes": 103007,
+        "sha256": "724aa39988f5cdc08e63aeb4f93af9aee359c5e6eaed1bee1a1c5d7fd7f077a8"
+      },
+      {
+        "path": "proofs/ir/Lax833301Proofs/TrackStructure.c.hash",
+        "bytes": 16,
+        "sha256": "46b7816ac82823cb4c009a10c38baf09b919ed1a1a457274cf477f1e8c254025"
+      },
+      {
         "path": "proofs/ir/Lax833301Proofs.c",
-        "bytes": 3447,
-        "sha256": "f4f816ea3ddbb130d060111664e2a962d56541dbe4669c524a7b1eef136403da"
+        "bytes": 6888,
+        "sha256": "4df3d4ff2e3c54452ed62e12e23345d76c791b966acae1d053a1950cf1ad4106"
       },
       {
         "path": "proofs/ir/Lax833301Proofs.c.hash",
         "bytes": 16,
-        "sha256": "cac561f43d91979636dd1f79c4c812b720092cefee1cbaf37a0fb85797b4de1a"
+        "sha256": "d725e93a8a41ee8a872d4bae1bae0e8cff25c3910997544c794a911dba968799"
       },
       {
         "path": "proofs/lib/Lax833301Proofs/Amplification.ilean",
@@ -1457,8 +1609,8 @@
       },
       {
         "path": "proofs/lib/Lax833301Proofs/Amplification.trace",
-        "bytes": 2711,
-        "sha256": "498370f83cb167648b24607367f603367ab41edcfe1354382ec7882e3d044592"
+        "bytes": 2764,
+        "sha256": "4452685ec3062bcf89d49e07ae0f328aa79146a8f6c3e4d01b4dbe0a5f917ea0"
       },
       {
         "path": "proofs/lib/Lax833301Proofs/Approximation.ilean",
@@ -1482,8 +1634,133 @@
       },
       {
         "path": "proofs/lib/Lax833301Proofs/Approximation.trace",
-        "bytes": 2854,
-        "sha256": "7bd771fc9dd7246614ac3db7c5fb36bbbd50f917ac8d95776ba363fe5001f134"
+        "bytes": 2907,
+        "sha256": "335fc2b30f1044242835fc9db3db741a46b37047a70d10351ce8d87a5e5f9fa6"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/BaseBounds.ilean",
+        "bytes": 21405,
+        "sha256": "a74493bab939eac4096fc2dc9f9be526b634935862e5c199a54ff140c87efd5a"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/BaseBounds.ilean.hash",
+        "bytes": 16,
+        "sha256": "b51341a78412d237c77efb65c4db0a72c0c60f5f4c9019161abaf5c6be5d6ab5"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/BaseBounds.olean",
+        "bytes": 443728,
+        "sha256": "3e6e3f4d09014287a89bf7efaa0a1778abc0a52f7714c9ad634fab77a86ef76e"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/BaseBounds.olean.hash",
+        "bytes": 16,
+        "sha256": "aad09bf5bcc4900d3059acb188434a84e429bf6cdd3b02df7b5632fd68e43955"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/BaseBounds.trace",
+        "bytes": 2929,
+        "sha256": "7e00da321972b132b03a0f3df96cf111178e80ecef9853c885ba4438c0580009"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/BaseCompleteness.ilean",
+        "bytes": 17425,
+        "sha256": "f014f43ff8ce36aa12d3643e39c3f47d74712141e9de50a973bf8d593200ff8c"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/BaseCompleteness.ilean.hash",
+        "bytes": 16,
+        "sha256": "3b5e67464effe9afc06ef2fe4c80d7c0dc910519ad09263a67a29424148ace45"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/BaseCompleteness.olean",
+        "bytes": 228696,
+        "sha256": "03e648bf45868858016c710700f7797cbe1061ef6e312eaf731472f5ec1d6884"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/BaseCompleteness.olean.hash",
+        "bytes": 16,
+        "sha256": "89c80edd7266285614942a30143fde01f3a16aa8a37bcabd8830d2b8c318ae73"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/BaseCompleteness.trace",
+        "bytes": 3134,
+        "sha256": "be690f3752e31811324cce310e358a3d54b442d8525d2c5d005b4a699e0627c2"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/BaseSoundness.ilean",
+        "bytes": 18306,
+        "sha256": "a1b4f0e98f216b8c554a8b37f8e9eaad9c46db008895a6c363cd4189434ba466"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/BaseSoundness.ilean.hash",
+        "bytes": 16,
+        "sha256": "fb80012f64c88ab49ae48c2affa8253da202d65107af52075860485bde95d13a"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/BaseSoundness.olean",
+        "bytes": 375728,
+        "sha256": "267ad8776b6fc26f63b0e736d434a92733986ab3c28486a047f89282b7543df4"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/BaseSoundness.olean.hash",
+        "bytes": 16,
+        "sha256": "99d13a0fc511f95c6a3c9593574ed51c00c21d3b121e7f1cfa6de49ac7ce1148"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/BaseSoundness.trace",
+        "bytes": 2556,
+        "sha256": "cb8b8adb8d3b439517988600c7bf682a40295628706f8983aee8484cd7634c1d"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Calendar.ilean",
+        "bytes": 55862,
+        "sha256": "86c69143d3bbb4a16c8e1229198029c5b36aabc07d78ab99f04fc51a872a748f"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Calendar.ilean.hash",
+        "bytes": 16,
+        "sha256": "dc2760db5e702661e2106ad06b6d770bf9dc5947e260e579a0f6ff9b9152ddc4"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Calendar.olean",
+        "bytes": 1594936,
+        "sha256": "6854e1d72f5596f063963fe26536b4a94a19dac9bc91371101abcfef3c11471d"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Calendar.olean.hash",
+        "bytes": 16,
+        "sha256": "bee92489aee17840656b9322db65e0e68b6e7161921011bf6aeb073c93b1925d"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Calendar.trace",
+        "bytes": 5127,
+        "sha256": "d9199dd61d5f466bcdd4de9932157f78a188834f03d0f5c3a91d0e86fe009486"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Compression.ilean",
+        "bytes": 52105,
+        "sha256": "a148df7f3631349504b0b5f49bcc66c0ea43103b53c9d11526c67f20fd6628d8"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Compression.ilean.hash",
+        "bytes": 16,
+        "sha256": "02e0fa455078d8d3e70f85d47ea3587c28073f5a618933c1a6bcb38f22d01534"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Compression.olean",
+        "bytes": 1354536,
+        "sha256": "fb75fb5d6ab98a7eccf755d7870297a28f2d8128203ec502d608c0480cd3e132"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Compression.olean.hash",
+        "bytes": 16,
+        "sha256": "8840bc986a1e22d5c73429e18429f66815442645622719f9ceb4a9fff3f76c2f"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Compression.trace",
+        "bytes": 3820,
+        "sha256": "c20de2fda2821b913219d6e3120558ce598c80f5784373176d0784f86a6ca924"
       },
       {
         "path": "proofs/lib/Lax833301Proofs/Constants.ilean",
@@ -1507,8 +1784,58 @@
       },
       {
         "path": "proofs/lib/Lax833301Proofs/Constants.trace",
-        "bytes": 2588,
-        "sha256": "fefe4964402cc47a5d0f26a05c88ac0284ad83023d42644af3193908a04e0bc3"
+        "bytes": 2641,
+        "sha256": "6c64091ce9bc24f5e0795babb4a7c295a5b87aaf3bd56a9979126ca6a13e1ef1"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/FiberObservation.ilean",
+        "bytes": 27784,
+        "sha256": "53868cb3b6035a82263c1e51e60bfd778051762cbb9104d9540516db3f0db64b"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/FiberObservation.ilean.hash",
+        "bytes": 16,
+        "sha256": "e4b65093859d35ecce183c570d918a47e67bda5c5698a5f02846e5b36fde626f"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/FiberObservation.olean",
+        "bytes": 288928,
+        "sha256": "5be8ace48c9b936997bd21462584e11ff01dffe9c32cb1156e5d5636b43e1570"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/FiberObservation.olean.hash",
+        "bytes": 16,
+        "sha256": "7acf017b0139097f6b1476e3df73505ee122bdeae43ea66dc6cc78fecfdd984c"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/FiberObservation.trace",
+        "bytes": 3152,
+        "sha256": "2c5e1d0259be2a083a63588127b29b4e94ef4ef201582be17ec45325a4c40df9"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Frontier.ilean",
+        "bytes": 70437,
+        "sha256": "8f82a9d1528cdb5fcbc823134b61ba7e5211ff0b667ec4c49d9d0226b44a7dde"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Frontier.ilean.hash",
+        "bytes": 16,
+        "sha256": "375e0d64979f3cc9c8d320bd74868017415e25ef14b4afc4025cd89a6d2e7f63"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Frontier.olean",
+        "bytes": 2074688,
+        "sha256": "eb6e36381f4803c4169a99e42681048d0df9327b50bc2d655e60c619cce4c4c4"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Frontier.olean.hash",
+        "bytes": 16,
+        "sha256": "87234cde65e190a3284f0beed02dbcfbf90d816e3dd891c0144d54312d8c090a"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Frontier.trace",
+        "bytes": 2838,
+        "sha256": "5996f5cc8132f0684108413f470201e55ffca8dd1bba2611b2b2c125d7003040"
       },
       {
         "path": "proofs/lib/Lax833301Proofs/GraphOutput.ilean",
@@ -1532,8 +1859,8 @@
       },
       {
         "path": "proofs/lib/Lax833301Proofs/GraphOutput.trace",
-        "bytes": 2767,
-        "sha256": "4ca4cda120ef7850db37ba559a2daf3fb35f7a4be821129b56b501268c1de8f6"
+        "bytes": 2820,
+        "sha256": "da7b8d9a9d57cedacc47c640708677fc28b0de856b9098e73ee9bf7849d7679f"
       },
       {
         "path": "proofs/lib/Lax833301Proofs/Hardness.ilean",
@@ -1557,8 +1884,33 @@
       },
       {
         "path": "proofs/lib/Lax833301Proofs/Hardness.trace",
-        "bytes": 3406,
-        "sha256": "44580ef394aad29475a0d8f4ca60e4bc49e6d82d4e612d3c785442d93de32759"
+        "bytes": 3459,
+        "sha256": "35a837a9efccde27a817cb2115afe0859db1921538f63e882e1fa027db69f6d3"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Partitions.ilean",
+        "bytes": 25921,
+        "sha256": "0c27936b3d711e4b99091e923855440981bb9b25af538c409f83724c3dba7f52"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Partitions.ilean.hash",
+        "bytes": 16,
+        "sha256": "876c1e1b4ab3bfcf18b65459d092c0a4a46f39db455bcf7a98b03d628dd64601"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Partitions.olean",
+        "bytes": 348376,
+        "sha256": "86b37a66f7a4affee655f94b86e76822ad1d210012321e38b388f5e943a377f1"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Partitions.olean.hash",
+        "bytes": 16,
+        "sha256": "5d8e8db20ae9bcd4752d482400e1a6261b6231bbb7a736bbd2a7b9bd49370508"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Partitions.trace",
+        "bytes": 3025,
+        "sha256": "5e37a6fe0f565d35370995144ecbcfc06e3cbee41535491c8da30a66aceb330f"
       },
       {
         "path": "proofs/lib/Lax833301Proofs/PathBags.ilean",
@@ -1582,8 +1934,33 @@
       },
       {
         "path": "proofs/lib/Lax833301Proofs/PathBags.trace",
-        "bytes": 2579,
-        "sha256": "fb7b530d9373d42a627dec6bfcc8c524fb86e3c1f6f2856c1fc731e5b576fbbf"
+        "bytes": 2632,
+        "sha256": "16624cc2c4bdd36f08e860ab8088f7e615c9beeba9919a1f6ffe1c0001c4b915"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Placement.ilean",
+        "bytes": 12634,
+        "sha256": "6019a49a5dc6b92b07891d16762b55d792dc4ee4fce4bfe2803a83a7b62276a0"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Placement.ilean.hash",
+        "bytes": 16,
+        "sha256": "f62fcb2cb5bd961ccafe49abb2408a95cc47e53bcc4d5a3bb0646d223a05001c"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Placement.olean",
+        "bytes": 464928,
+        "sha256": "d61b6ed2bc7a165c10f2792e268a0dfe997b028ee521a6608fca94fee523fa95"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Placement.olean.hash",
+        "bytes": 16,
+        "sha256": "cf858d6aba855ad676e45b58e54d8d08671fcb7cdcf89227cbd6c9677086d36f"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/Placement.trace",
+        "bytes": 2530,
+        "sha256": "896e31f969027f51b33c8cb7f6dbf726f0a71e174ccd273c2b0cfc9528f48305"
       },
       {
         "path": "proofs/lib/Lax833301Proofs/Reading.ilean",
@@ -1607,8 +1984,8 @@
       },
       {
         "path": "proofs/lib/Lax833301Proofs/Reading.trace",
-        "bytes": 2628,
-        "sha256": "f1813199e7d3a5411caa4b047a732ec0fb5e163bb6c5da024f8908861acdd1af"
+        "bytes": 2681,
+        "sha256": "b1f36f9ea4ff61db7e14f863cfdd17ae1195c15fbace2dfb218b1a2dc110190a"
       },
       {
         "path": "proofs/lib/Lax833301Proofs/RedCounting.ilean",
@@ -1632,8 +2009,8 @@
       },
       {
         "path": "proofs/lib/Lax833301Proofs/RedCounting.trace",
-        "bytes": 2606,
-        "sha256": "f4f353845b99f32d3ce18ce5f6da48c91eeb291632fbec3ac388c2f9ff7034d1"
+        "bytes": 2659,
+        "sha256": "e32beab8542b12363bc93fd2f372b7c3bd827ead284ae3331d2554f986712b9a"
       },
       {
         "path": "proofs/lib/Lax833301Proofs/SerialOrder.ilean",
@@ -1657,43 +2034,143 @@
       },
       {
         "path": "proofs/lib/Lax833301Proofs/SerialOrder.trace",
-        "bytes": 2820,
-        "sha256": "f62a84ce6ccf77b9c5fba1d3831ebb6b80ddd2272ff5ccd79ab2eb52a607b40b"
+        "bytes": 2873,
+        "sha256": "09d68cb8f34811d8b2f75cde3998054cf5260985ac332ed70caeb8db656d2550"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackClocks.ilean",
+        "bytes": 38512,
+        "sha256": "502315d9a840b82d1b2e5a891b1b3fbb24d97334308a7768384303163c54b5f1"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackClocks.ilean.hash",
+        "bytes": 16,
+        "sha256": "a4cdb6acc7ef60c9e0ea9f9e4c34ed43f3fef6f9ce7adfe53c45837859bb2c6f"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackClocks.olean",
+        "bytes": 644832,
+        "sha256": "3535b2dc37347281871e0b76d993c4bcb7290e5af2fb58014392f1872f3dcff1"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackClocks.olean.hash",
+        "bytes": 16,
+        "sha256": "d92900093c0e75563e60185d1d853aee073b73a6579e1b03a48b15143e583750"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackClocks.trace",
+        "bytes": 2707,
+        "sha256": "6ffbe3dc9fdd5b4165d2b5f9a66d853fe5c1f827377b3620c9dd7334c6b61dfb"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackNames.ilean",
+        "bytes": 32999,
+        "sha256": "188fc243fd919749cac554578f526bca2bb45435d2ded01bd058046bdaac77a2"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackNames.ilean.hash",
+        "bytes": 16,
+        "sha256": "653f98f2c27f850008f64157c1c6b8aa7c61ebd1d2568675517b014058fbf04f"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackNames.olean",
+        "bytes": 418648,
+        "sha256": "d6aa9df2c265cb24a3317ffa69b234977b1b3943ae07ca45ede4dad8a5185dfa"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackNames.olean.hash",
+        "bytes": 16,
+        "sha256": "1e93a1e771c7870953d814def49b95eee377b4c009f66669dda4064d4e903b89"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackNames.trace",
+        "bytes": 3342,
+        "sha256": "b113b20fce2094d03ee09ec37dad4f817e588d40bb2b4903a5df1a170617701a"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackSizes.ilean",
+        "bytes": 41493,
+        "sha256": "0d257249618408731fc82b1c432466e3a7657a9e4728288d3dca6de924b5a27e"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackSizes.ilean.hash",
+        "bytes": 16,
+        "sha256": "a1ad87568531a85d4d85b399c352bb46f60f6957e968f31a60c519d721479fc4"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackSizes.olean",
+        "bytes": 785928,
+        "sha256": "a7253f29fb92ca1478f66c1f1095b7f28613cc0e84d067665b38e309bb99561c"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackSizes.olean.hash",
+        "bytes": 16,
+        "sha256": "ecc53b53a445e4e7f4982dfbb26f17e5fd6b68ba11b1e96ab9d031d06279ff92"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackSizes.trace",
+        "bytes": 2535,
+        "sha256": "1a563af8caea06b16bb24907b649f21e6e68fbd96d8d5915c596c2f5777d11e9"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackStructure.ilean",
+        "bytes": 46417,
+        "sha256": "2048c1cbeaefbd24ddefb3dbf9350607d02d171fa97b2e225f33b0cb27ef96ff"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackStructure.ilean.hash",
+        "bytes": 16,
+        "sha256": "016af8101d5327006d256e0a7048786c2caef8f6355a84c09053295b96ab4570"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackStructure.olean",
+        "bytes": 3377728,
+        "sha256": "ba72c4cc0baa658c38f6924d4f1f821d208765735db3eb25b067f82b1c6b981c"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackStructure.olean.hash",
+        "bytes": 16,
+        "sha256": "453a5f72f76a62b3c436c14cb560c9e329c672db88863c34496030a95bcca2aa"
+      },
+      {
+        "path": "proofs/lib/Lax833301Proofs/TrackStructure.trace",
+        "bytes": 2872,
+        "sha256": "eda2237fbab53ae3e3425799a8e840c6230270d6d5f0d5fa516c44d8e4856a72"
       },
       {
         "path": "proofs/lib/Lax833301Proofs.ilean",
-        "bytes": 527,
-        "sha256": "8d54046b35ac6d81476ae8b0a21373a705a4411f32148f6b7708c9e6cc79e410"
+        "bytes": 1180,
+        "sha256": "b96ffd195671526d0e3cd455cb0759d1c87ee1d926423ec9785fbe44eb0c034d"
       },
       {
         "path": "proofs/lib/Lax833301Proofs.ilean.hash",
         "bytes": 16,
-        "sha256": "c72c47f521b634a53b119a623ec72e52f09b1898f9cae9559998b44cb8cabd5c"
+        "sha256": "4bf8c64cfa3e4444f957f18de3084a6d7dfc34545f769d2ef3d7d081a999ee4f"
       },
       {
         "path": "proofs/lib/Lax833301Proofs.olean",
-        "bytes": 2416,
-        "sha256": "2db6805aefaf42e175eca2dac664a86192b299a997b1f760bac99aa323594ed9"
+        "bytes": 3888,
+        "sha256": "6a8e72e548c9e26c1fec8f503d356c8dcf82a3d8bdb47e3fae9bc005e58e6f22"
       },
       {
         "path": "proofs/lib/Lax833301Proofs.olean.hash",
         "bytes": 16,
-        "sha256": "a0e07b6ce836012d6fa7cbbe7966d523e7127281b6bdcecf67e2ae4f3c158810"
+        "sha256": "cad28ce6fd54762b32ba1e4b274db906c1a73b0d1678c450d5174eb2e3f0bfef"
       },
       {
         "path": "proofs/lib/Lax833301Proofs.trace",
-        "bytes": 3727,
-        "sha256": "df23b15b3b6d0dbccfa8c3c07abb48c5fba1567f5150eb5f7b43d45a55277951"
+        "bytes": 5957,
+        "sha256": "50b4fa29497aa9f11096ed1687642d0c4299d52a84359fdc2f60146cc55a0615"
       },
       {
         "path": "proofs/package/lake-manifest.json",
-        "bytes": 4411,
-        "sha256": "d58f66eb51c288472209612b28029113f7c7f33f2e790224f4f48e8e961c55bc"
+        "bytes": 4627,
+        "sha256": "53c257e7a34b5e2f0b1554b6f4849f77419cc3884ee66c1987f6286a20da9078"
       },
       {
         "path": "proofs/package/lakefile.toml",
-        "bytes": 1205,
-        "sha256": "91a3a7c5fae1355db61db364675c9ff0e6b8933ed18ae0bb3e2f872d33654e79"
+        "bytes": 1402,
+        "sha256": "72b28dd6d738c66890de077295afb13cf7886e4d0485f1c8b45d0bd6c0bbd11f"
       },
       {
         "path": "proofs/package/Lax833301Proofs/Amplification.lean",
@@ -1706,9 +2183,44 @@
         "sha256": "03a783461219837456d753b485c3dd2ca7e7bd6704c621186dcb1fd2df8fb96a"
       },
       {
+        "path": "proofs/package/Lax833301Proofs/BaseBounds.lean",
+        "bytes": 3829,
+        "sha256": "a31b061d5149e03a50ea3a76a26afb86449d327da58e962c30df8ec5a43f8a1a"
+      },
+      {
+        "path": "proofs/package/Lax833301Proofs/BaseCompleteness.lean",
+        "bytes": 3867,
+        "sha256": "0c511b0b594a5ea39c16151dda93dc965f83777691dec829862f0fda2ad251a1"
+      },
+      {
+        "path": "proofs/package/Lax833301Proofs/BaseSoundness.lean",
+        "bytes": 3922,
+        "sha256": "86b1ac350f043551aee994bb24c0d0fafbee84bb973c5d08ac06cf921a91068f"
+      },
+      {
+        "path": "proofs/package/Lax833301Proofs/Calendar.lean",
+        "bytes": 11566,
+        "sha256": "a7ffde252a71353a4463d2158c0dec2e027a92d596c431530bc2ba3b90999567"
+      },
+      {
+        "path": "proofs/package/Lax833301Proofs/Compression.lean",
+        "bytes": 10263,
+        "sha256": "2ce80300a5491b15d0329bc8d4acf6860acff359c568f6a85bd39903974b5e10"
+      },
+      {
         "path": "proofs/package/Lax833301Proofs/Constants.lean",
         "bytes": 1854,
         "sha256": "d885e2d339b38115e5746592b745ff8db6adacae435bb7abf714120ca71e8922"
+      },
+      {
+        "path": "proofs/package/Lax833301Proofs/FiberObservation.lean",
+        "bytes": 5917,
+        "sha256": "9d5c0529f2adcacd6c80873afc11faacbc9918185d034aa526463e7f45a305b2"
+      },
+      {
+        "path": "proofs/package/Lax833301Proofs/Frontier.lean",
+        "bytes": 13846,
+        "sha256": "569068da9744d56dfb6ba833309588fe10aed977284f23d5d291aad1f1476cf3"
       },
       {
         "path": "proofs/package/Lax833301Proofs/GraphOutput.lean",
@@ -1721,9 +2233,19 @@
         "sha256": "50b87139d9275b7001fb4fea3e2655fe7ad413469c0c32cf5c6bd3271ad92499"
       },
       {
+        "path": "proofs/package/Lax833301Proofs/Partitions.lean",
+        "bytes": 6996,
+        "sha256": "957d6f59e444681c78086f972cd1d89dbddd40d2e4369d0e2296e275732d9c2e"
+      },
+      {
         "path": "proofs/package/Lax833301Proofs/PathBags.lean",
         "bytes": 6687,
         "sha256": "b6d69ea9d103aa7cf73530543db4906e161301bc69390f2ad27f1fb8e37ce9f7"
+      },
+      {
+        "path": "proofs/package/Lax833301Proofs/Placement.lean",
+        "bytes": 3131,
+        "sha256": "dd7dc6a26084b8f5f3c17afdacd93a079b1f1f8156b661281f8b86d30d4f5e57"
       },
       {
         "path": "proofs/package/Lax833301Proofs/Reading.lean",
@@ -1741,9 +2263,29 @@
         "sha256": "1c5db307efd4a7015e79ace550635a3231faf3b9dccf1a34f7379a7d9131eafc"
       },
       {
+        "path": "proofs/package/Lax833301Proofs/TrackClocks.lean",
+        "bytes": 9500,
+        "sha256": "36ce44c52691b7218c54e3ef499ef576a9d4c6ec8f7a8f3d60f9d3d02a874897"
+      },
+      {
+        "path": "proofs/package/Lax833301Proofs/TrackNames.lean",
+        "bytes": 7519,
+        "sha256": "585766e2bae8310d4e3bd530257ae2e1d23edbee1f104262fbb31b2066ef12dd"
+      },
+      {
+        "path": "proofs/package/Lax833301Proofs/TrackSizes.lean",
+        "bytes": 9384,
+        "sha256": "a778c0957fe74d2f413e074330d70074d6ffb2847042dd150be4c2c6e90f0169"
+      },
+      {
+        "path": "proofs/package/Lax833301Proofs/TrackStructure.lean",
+        "bytes": 8963,
+        "sha256": "3c697c7a77a16c94ea582c1d8b8557037a6c456a9965acbef6d1ffe017f41a71"
+      },
+      {
         "path": "proofs/package/Lax833301Proofs.lean",
-        "bytes": 307,
-        "sha256": "87a79f54b98f23df4737b0b6f5a7fca3675fe80d5235117c0ae5a13aed1bde84"
+        "bytes": 765,
+        "sha256": "1c02bebdaf9b9822588831986a8dcf3ac97fe2ab9293a1592264c6e54c883f4b"
       },
       {
         "path": "proofs/package/lean-toolchain",
@@ -1751,17 +2293,17 @@
         "sha256": "302cd63c54178885b89e669f33b38f12f4dd7ae7e5cac537b3203e3768d8fb2b"
       }
     ],
-    "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:7408565ac191a83b47598ba3b9c6e5322d0563713e0cb62579c00a1f8f5a5437"
+    "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:a29a3b608c5d827a3fc06bd02ff38fc2dd9d17651e05f51230e4515a435f1784"
   },
   "paper": {
     "folder": "paper",
     "main": "main.tex",
     "engine": "pdflatex",
     "pdf": {
-      "digest": "9fe60985fe1f01f22d8504448a2203976dc9aee226bc0e2e64762402156d43f5",
-      "bytes": 256939,
+      "digest": "af1564a16d7741458d3807e522999c3b98994340a598f6b13ae938adf2fa9004",
+      "bytes": 257068,
       "pages": 7,
-      "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:9fe60985fe1f01f22d8504448a2203976dc9aee226bc0e2e64762402156d43f5"
+      "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:af1564a16d7741458d3807e522999c3b98994340a598f6b13ae938adf2fa9004"
     },
     "pageSizes": [
       [
@@ -1955,8 +2497,8 @@
         }
       },
       {
-        "id": "Lax833301.FiberObservation",
-        "kind": "concept",
+        "id": "Lax833301Proofs.FiberObservation.observe",
+        "kind": "proof",
         "begin": {
           "page": 5,
           "x": 68.03,
@@ -2000,6 +2542,22 @@
           "x": 68.03,
           "y": 691.83,
           "mode": "v"
+        }
+      },
+      {
+        "id": "Lax833301Proofs.FiberObservation.observe",
+        "kind": "proof",
+        "begin": {
+          "page": 6,
+          "x": 68.03,
+          "y": 691.83,
+          "mode": "v"
+        },
+        "end": {
+          "page": 6,
+          "x": 105.1,
+          "y": 613.86,
+          "mode": "h"
         }
       },
       {
@@ -2147,6 +2705,38 @@
         }
       },
       {
+        "id": "Lax833301Proofs.BaseSoundness.unpack",
+        "kind": "proof",
+        "begin": {
+          "page": 3,
+          "x": 68.03,
+          "y": 656.97,
+          "mode": "v"
+        },
+        "end": {
+          "page": 3,
+          "x": 68.03,
+          "y": 514.63,
+          "mode": "v"
+        }
+      },
+      {
+        "id": "Lax833301Proofs.BaseCompleteness.pack",
+        "kind": "proof",
+        "begin": {
+          "page": 3,
+          "x": 68.03,
+          "y": 514.63,
+          "mode": "v"
+        },
+        "end": {
+          "page": 3,
+          "x": 68.03,
+          "y": 338.49,
+          "mode": "v"
+        }
+      },
+      {
         "id": "Lax833301.Expansion",
         "kind": "concept",
         "begin": {
@@ -2250,21 +2840,21 @@
         "schema": "5d012322eddbb8f0e0bcdaf4036ff690ae4b0fa9b711a486ff43ba5752535a09"
       },
       "bundle": {
-        "digest": "950fd247a825dd1b2c99fafb3e410cbe17257ca98ea63e1359edd12c047c4a17",
+        "digest": "5cc19318a6496d0ee29d84ee39723197552196aa12d97d10c039bce699ebf768",
         "bytes": 758272,
-        "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:950fd247a825dd1b2c99fafb3e410cbe17257ca98ea63e1359edd12c047c4a17"
+        "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:5cc19318a6496d0ee29d84ee39723197552196aa12d97d10c039bce699ebf768"
       }
     }
   },
   "lastSubmission": {
-    "commentId": 7328235793,
-    "eventCreatedAt": "2026-12-01T22:43:02Z",
-    "record": "c218f3aa95e8563c9dd7532ec91646bef2b4c5c53003b7260f573a666cd0c5d6",
-    "buildOutput": "420820418843e07105d563a588ec81c072bdf5914d4f6768d01266a26f570b83",
+    "commentId": 7351057131,
+    "eventCreatedAt": "2026-12-02T15:52:00Z",
+    "record": "b33e7ab8f03edd78c16c42999f160296c2b6810734230389e8b43c97d3bfca30",
+    "buildOutput": "f729e77032b9238be81b5b74a2e9e75a566351f1ab2908bc4250327b9754f426",
     "previous": {
-      "archiveSha": "f4194129b7d14bf54f3c3574ec583d7fb69b3677",
-      "record": "47c49a7f3e2f64a726b89394e922e872b14faf2e3a4341d240e961f395315314",
-      "buildOutput": "7868cc03e15fd9fc97657ff4fe0943e1023b71c4c96f6d9f385398ee55b132db"
+      "archiveSha": "df39f65ab62ee5527bb39afc7adabdfe39243cba",
+      "record": "c218f3aa95e8563c9dd7532ec91646bef2b4c5c53003b7260f573a666cd0c5d6",
+      "buildOutput": "092776ce3f6b5754d49d63fc36f370f8abefd1078d3e6163856365bee355179a"
     }
   }
 }
