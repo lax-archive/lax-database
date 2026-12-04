@@ -4,5 +4,1616 @@
   "issue": {
     "repositoryId": 1320232165,
     "number": 246
+  },
+  "inputs": {
+    "manifest": {
+      "specVersion": "1",
+      "id": "lax-158776",
+      "leanVersion": "v4.33.0",
+      "mathlibVersion": "db584cd6d46c92f209a44c0f1c829460d327499d",
+      "title": "Counting $6$-Cliques in $O(n^{5.97})$ Time and $O(\\log n)$ Space: A Word RAM Implementation",
+      "authors": [
+        {
+          "name": "Niklas Mohrin",
+          "orcid": "0009-0004-8296-0167",
+          "github": "niklasmohrin"
+        },
+        {
+          "name": "Claude Opus 5.5"
+        }
+      ],
+      "bibEntries": [
+        "@article{ameli2026counting,\n  title={Counting $6$-Cliques in $O(n^{5.97})$ Time and $O(\\log n)$ Space},\n  author={Jabal Ameli, Afrouz and Mohrin, Niklas and Nederlof, Jesper},\n  doi={10.48550/arXiv.2611.24750},\n  year={2026}\n}\n"
+      ],
+      "paper": {
+        "folder": "paper",
+        "main": "main.tex",
+        "engine": "pdflatex"
+      }
+    },
+    "abstract": "This submission formalizes the algorithm by Jabal Ameli, Mohrin, and Nederlof ([arXiv 2611.24750](https://arxiv.org/abs/2611.24750)), which computes the number of $6$-cliques in an $n$-vertex graph using $O(n^{5.97})$ time and $O(\\log n)$ space.\nThe algorithm is stated as a program in the word RAM model of [lax-808846](https://laxarchive.org/lax-808846/) with words of $\\Theta(\\log n)$ bits, whose working memory is a constant number of words.\n"
+  },
+  "requiredByConcepts": [
+    "Lax489179",
+    "Lax808846"
+  ],
+  "requiredByProofs": [
+    "Lax489179",
+    "Lax808846"
+  ],
+  "concepts": [
+    {
+      "id": "Lax158776.AdjacencyMatrix",
+      "path": "concepts/Lax158776/AdjacencyMatrix.lean",
+      "title": "Adjacency-matrix encoding of a graph",
+      "type": "definition",
+      "description": "A graph $G$ on the vertices $\\{0, \\dots, n-1\\}$ is handed to a word RAM as the\nlist of numbers consisting of $n$ followed by the $n^2$ entries of its\nadjacency matrix in row-major order: the entry at position $1 + n u + v$ is\n$1$ if $u v \\in E(G)$ and $0$ otherwise.",
+      "sections": [
+        {
+          "title": "Formalization notes",
+          "markdown": "Through the indexed read-only input of the word RAM, a program can test any\nvertex pair for adjacency with a constant number of instructions; this is the\nread-only random access to the adjacency matrix assumed in the paper. The\nvertex count is given explicitly so that a program need not recover it from\nthe input length. The diagonal entries are $0$, since simple graphs have no\nloops. The adjacency relation is required to be decidable\n(`[DecidableRel G.Adj]`) so that the encoding can be computed; the encoding\ndoes not depend on the chosen decision procedure."
+        }
+      ],
+      "imports": [],
+      "mathlibImports": [
+        "Mathlib.Combinatorics.SimpleGraph.Basic"
+      ],
+      "sourceText": "import Mathlib.Combinatorics.SimpleGraph.Basic\n\n/-!\n---\ntitle: Adjacency-matrix encoding of a graph\ntype: definition\n---\nA graph $G$ on the vertices $\\{0, \\dots, n-1\\}$ is handed to a word RAM as the\nlist of numbers consisting of $n$ followed by the $n^2$ entries of its\nadjacency matrix in row-major order: the entry at position $1 + n u + v$ is\n$1$ if $u v \\in E(G)$ and $0$ otherwise.\n\n# Formalization notes\n\nThrough the indexed read-only input of the word RAM, a program can test any\nvertex pair for adjacency with a constant number of instructions; this is the\nread-only random access to the adjacency matrix assumed in the paper. The\nvertex count is given explicitly so that a program need not recover it from\nthe input length. The diagonal entries are $0$, since simple graphs have no\nloops. The adjacency relation is required to be decidable\n(`[DecidableRel G.Adj]`) so that the encoding can be computed; the encoding\ndoes not depend on the chosen decision procedure.\n-/\n\nnamespace Lax158776.AdjacencyMatrix\n\n/-- The input `n, A₀₀, A₀₁, …, A_{n-1,n-1}`, where `A_{uv}` is `1` if `u` and `v`\nare adjacent in `G` and `0` otherwise. -/\ndef encode {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] : List ℕ :=\n  n :: (List.finRange n).flatMap fun u =>\n    (List.finRange n).map fun v => if G.Adj u v then 1 else 0\n\nend Lax158776.AdjacencyMatrix\n",
+      "statements": []
+    },
+    {
+      "id": "Lax158776.MemoryBound",
+      "path": "concepts/Lax158776/MemoryBound.lean",
+      "title": "Bounded working memory of a word RAM",
+      "type": "definition",
+      "description": "A word RAM program, started on input $x$ at word length $w$, *uses at most\n$K$ memory cells* if throughout its run every memory cell with address $K$\nor larger contains $0$. All information the program keeps is then stored in\nthe cells $0, \\dots, K-1$, that is, in $K w$ bits.",
+      "sections": [
+        {
+          "title": "Formalization notes",
+          "markdown": "The machine is the word RAM of lax-808846: its input is a separate read-only\narray and its output an append-only tape, neither of which is charged, as is\ncustomary for sublinear space bounds. The bound is checked at every state\nthe machine reaches. Writing $0$ to a high cell and reading a high cell are\nharmless and permitted, since neither lets the program store information\nthere.\n\nWith a constant $K$ and words of $\\Theta(\\log n)$ bits, the program uses\n$O(\\log n)$ bits of working memory."
+        }
+      ],
+      "imports": [
+        "Lax808846.Ram"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax808846.Ram\n\n/-!\n---\ntitle: Bounded working memory of a word RAM\ntype: definition\n---\nA word RAM program, started on input $x$ at word length $w$, *uses at most\n$K$ memory cells* if throughout its run every memory cell with address $K$\nor larger contains $0$. All information the program keeps is then stored in\nthe cells $0, \\dots, K-1$, that is, in $K w$ bits.\n\n# Formalization notes\n\nThe machine is the word RAM of lax-808846: its input is a separate read-only\narray and its output an append-only tape, neither of which is charged, as is\ncustomary for sublinear space bounds. The bound is checked at every state\nthe machine reaches. Writing $0$ to a high cell and reading a high cell are\nharmless and permitted, since neither lets the program store information\nthere.\n\nWith a constant $K$ and words of $\\Theta(\\log n)$ bits, the program uses\n$O(\\log n)$ bits of working memory.\n-/\n\nnamespace Lax158776.MemoryBound\n\nopen Lax808846.Ram\n\n/-- Started on input `x` at word length `w`, the program `p` never holds a nonzero\nvalue in a memory cell with address `K` or larger. -/\ndef UsesAtMostCells (w : ℕ) (p : Program) (x : List ℕ) (K : ℕ) : Prop :=\n  ∀ (k : ℕ) (s : State), run w p k (initState x) = some s → ∀ a ≥ K, s.mem a = 0\n\nend Lax158776.MemoryBound\n",
+      "statements": []
+    },
+    {
+      "id": "Lax158776.SixCliqueCounting",
+      "path": "concepts/Lax158776/SixCliqueCounting.lean",
+      "title": "Counting 6-Cliques in O(n^5.97) Time and O(log n) Space",
+      "type": "theorem",
+      "description": "The number of $6$-cliques in an $n$-vertex graph can be computed in\n$O(n^{5.97})$ time and $O(\\log n)$ space, given read-only random access to\nits adjacency matrix.\n\nPrecisely, there are a word RAM program $p$ and constants $b$, $K$, $C$\nsuch that for every $n$ and every graph $G$ on the vertices\n$\\{0, \\dots, n-1\\}$, the program, run on the adjacency matrix of $G$ with\nwords of $b(\\lfloor \\log_2 (n+2) \\rfloor + 1)$ bits,\n- halts after at most $C (n+2)^{5.97}$ instructions,\n- having written exactly the number of $6$-cliques of $G$ to its output, and\n- never holds a nonzero value in a memory cell with address $K$ or larger.",
+      "sections": [
+        {
+          "title": "Formalization notes",
+          "markdown": "A $6$-clique is a set of six pairwise adjacent vertices (`G.cliqueSet 6`).\n\nThe machine is the word RAM of lax-808846, which charges one step per\ninstruction and gives constant-time indexed access to its read-only input;\nthe input is the adjacency-matrix encoding. The word length is the\nlogarithmic word length of lax-489179. The program and the constants are\nchosen before the graph, so a single uniform algorithm is asserted.\n\nWorking memory is $K$ words of $b(\\lfloor \\log_2 (n+2) \\rfloor + 1)$ bits,\nhence $O(\\log n)$ bits. The word length is fixed to exactly this value\nrather than bounded from below, since longer words would make $K$ words\nmore than $O(\\log n)$ bits. The additive $2$ in the time bound makes the\nbound meaningful for very small $n$."
+        }
+      ],
+      "imports": [
+        "Lax158776.AdjacencyMatrix",
+        "Lax158776.MemoryBound",
+        "Lax489179.WordTime"
+      ],
+      "mathlibImports": [
+        "Mathlib.Analysis.SpecialFunctions.Pow.Real",
+        "Mathlib.Combinatorics.SimpleGraph.Clique"
+      ],
+      "sourceText": "import Lax158776.AdjacencyMatrix\nimport Lax158776.MemoryBound\nimport Lax489179.WordTime\nimport Mathlib.Analysis.SpecialFunctions.Pow.Real\nimport Mathlib.Combinatorics.SimpleGraph.Clique\n\n/-!\n---\ntitle: Counting 6-Cliques in O(n^5.97) Time and O(log n) Space\ntype: theorem\n---\nThe number of $6$-cliques in an $n$-vertex graph can be computed in\n$O(n^{5.97})$ time and $O(\\log n)$ space, given read-only random access to\nits adjacency matrix.\n\nPrecisely, there are a word RAM program $p$ and constants $b$, $K$, $C$\nsuch that for every $n$ and every graph $G$ on the vertices\n$\\{0, \\dots, n-1\\}$, the program, run on the adjacency matrix of $G$ with\nwords of $b(\\lfloor \\log_2 (n+2) \\rfloor + 1)$ bits,\n- halts after at most $C (n+2)^{5.97}$ instructions,\n- having written exactly the number of $6$-cliques of $G$ to its output, and\n- never holds a nonzero value in a memory cell with address $K$ or larger.\n\n# Formalization notes\n\nA $6$-clique is a set of six pairwise adjacent vertices (`G.cliqueSet 6`).\n\nThe machine is the word RAM of lax-808846, which charges one step per\ninstruction and gives constant-time indexed access to its read-only input;\nthe input is the adjacency-matrix encoding. The word length is the\nlogarithmic word length of lax-489179. The program and the constants are\nchosen before the graph, so a single uniform algorithm is asserted.\n\nWorking memory is $K$ words of $b(\\lfloor \\log_2 (n+2) \\rfloor + 1)$ bits,\nhence $O(\\log n)$ bits. The word length is fixed to exactly this value\nrather than bounded from below, since longer words would make $K$ words\nmore than $O(\\log n)$ bits. The additive $2$ in the time bound makes the\nbound meaningful for very small $n$.\n-/\n\nnamespace Lax158776.SixCliqueCounting\n\nopen Lax808846.Ram Lax489179.WordTime Lax158776.AdjacencyMatrix Lax158776.MemoryBound\n\n/-- Theorem 1: one word RAM program counts the `6`-cliques of every `n`-vertex graph from\nits adjacency matrix within `C (n + 2) ^ 5.97` steps, using `K` words of `O(log n)` bits. -/\naxiom sixCliqueCounting :\n    ∃ (p : Program) (b K : ℕ) (C : ℝ),\n      ∀ (n : ℕ) (G : SimpleGraph (Fin n)) [DecidableRel G.Adj],\n        ∃ t : ℕ, (t : ℝ) ≤ C * ((n : ℝ) + 2) ^ (5.97 : ℝ) ∧\n          RunsTo (wordLength b n) p (encode G) [(G.cliqueSet 6).ncard] t ∧\n          UsesAtMostCells (wordLength b n) p (encode G) K\n\nend Lax158776.SixCliqueCounting\n",
+      "statements": [
+        {
+          "id": "Lax158776.SixCliqueCounting.sixCliqueCounting",
+          "signature": "sixCliqueCounting : Exists fun p =>\n  Exists fun b =>\n    Exists fun K =>\n      Exists fun C =>\n        ∀ (n : Nat) (G : SimpleGraph (Fin n)) [inst : DecidableRel G.Adj],\n          Exists fun t =>\n            And (Real.instLE.le t.cast (instHMul.hMul C (instHPow.hPow (instHAdd.hAdd n.cast 2) 5.97)))\n              (And\n                (Lax808846.Ram.RunsTo (Lax489179.WordTime.wordLength b n) p (Lax158776.AdjacencyMatrix.encode G)\n                  (List.cons (G.cliqueSet 6).ncard List.nil) t)\n                (Lax158776.MemoryBound.UsesAtMostCells (Lax489179.WordTime.wordLength b n) p\n                  (Lax158776.AdjacencyMatrix.encode G) K))",
+          "startLine": 45,
+          "endLine": 52,
+          "doc": "Theorem 1: one word RAM program counts the `6`-cliques of every `n`-vertex graph from\nits adjacency matrix within `C (n + 2) ^ 5.97` steps, using `K` words of `O(log n)` bits."
+        }
+      ]
+    },
+    {
+      "id": "Lax158776.SwapDecomposition",
+      "path": "concepts/Lax158776/SwapDecomposition.lean",
+      "title": "Decomposition of the equality indicator into swap terms",
+      "type": "theorem",
+      "description": "Let $q, \\ell \\in \\mathbb{N}$ and consider strings $s, w, s', w' \\in [q]^\\ell$.\nFor a set $S \\subseteq [\\ell]$ of indices, let\n$$K_S(s, w, s', w') = \\prod_{i \\in S} [\\![ s_i = w'_i,\\ w_i = s'_i ]\\!]\n  \\prod_{i \\notin S} \\bigl([\\![ s_i = s'_i,\\ w_i = w'_i ]\\!] - [\\![ s_i = w'_i,\\ w_i = s'_i ]\\!]\\bigr).$$\nThen the indicator of the two equalities $s = s'$ and $w = w'$ decomposes as\n$$[\\![ s = s',\\ w = w' ]\\!] = \\sum_{S \\subseteq [\\ell]} K_S(s, w, s', w').$$\nThe set $S$ records the indices at which $s'_i$ and $w'_i$ are swapped; the\nfactors at the remaining indices are correction terms.",
+      "sections": [
+        {
+          "title": "Formalization notes",
+          "markdown": "Here $[\\![ P ]\\!]$ is the integer indicator `iv P`, which is $1$ if $P$\nholds and $0$ otherwise. The index set $[\\ell]$ is `Fin ℓ`, the alphabet\n$[q]$ is `Fin q`, and a string in $[q]^\\ell$ is a function `Fin ℓ → Fin q`."
+        }
+      ],
+      "imports": [],
+      "mathlibImports": [
+        "Mathlib.Algebra.BigOperators.Fin",
+        "Mathlib.Data.Fintype.Powerset"
+      ],
+      "sourceText": "import Mathlib.Algebra.BigOperators.Fin\nimport Mathlib.Data.Fintype.Powerset\n\n/-!\n---\ntitle: Decomposition of the equality indicator into swap terms\ntype: theorem\n---\nLet $q, \\ell \\in \\mathbb{N}$ and consider strings $s, w, s', w' \\in [q]^\\ell$.\nFor a set $S \\subseteq [\\ell]$ of indices, let\n$$K_S(s, w, s', w') = \\prod_{i \\in S} [\\![ s_i = w'_i,\\ w_i = s'_i ]\\!]\n  \\prod_{i \\notin S} \\bigl([\\![ s_i = s'_i,\\ w_i = w'_i ]\\!] - [\\![ s_i = w'_i,\\ w_i = s'_i ]\\!]\\bigr).$$\nThen the indicator of the two equalities $s = s'$ and $w = w'$ decomposes as\n$$[\\![ s = s',\\ w = w' ]\\!] = \\sum_{S \\subseteq [\\ell]} K_S(s, w, s', w').$$\nThe set $S$ records the indices at which $s'_i$ and $w'_i$ are swapped; the\nfactors at the remaining indices are correction terms.\n\n# Formalization notes\n\nHere $[\\![ P ]\\!]$ is the integer indicator `iv P`, which is $1$ if $P$\nholds and $0$ otherwise. The index set $[\\ell]$ is `Fin ℓ`, the alphabet\n$[q]$ is `Fin q`, and a string in $[q]^\\ell$ is a function `Fin ℓ → Fin q`.\n-/\n\nnamespace Lax158776.SwapDecomposition\n\n/-- The integer indicator `⟦P⟧` of a proposition: `1` if `P` holds, `0` otherwise. -/\ndef iv (P : Prop) [Decidable P] : ℤ := if P then 1 else 0\n\nvariable {q ℓ : ℕ}\n\n/-- The swap term `K_S(s, w, s', w')`: at the indices in `S` the strings `s', w'`\nare compared swapped, at the remaining indices a correction factor is applied. -/\ndef swapTerm (S : Finset (Fin ℓ)) (s w s' w' : Fin ℓ → Fin q) : ℤ :=\n  (∏ i ∈ S, iv (s i = w' i ∧ w i = s' i)) *\n    ∏ i ∈ Sᶜ, (iv (s i = s' i ∧ w i = w' i) - iv (s i = w' i ∧ w i = s' i))\n\n/-- `⟦s = s', w = w'⟧ = ∑_{S ⊆ [ℓ]} K_S(s, w, s', w')`. -/\naxiom iv_eq_sum_swapTerm (s w s' w' : Fin ℓ → Fin q) :\n    iv (s = s' ∧ w = w') = ∑ S : Finset (Fin ℓ), swapTerm S s w s' w'\n\nend Lax158776.SwapDecomposition\n",
+      "statements": [
+        {
+          "id": "Lax158776.SwapDecomposition.iv_eq_sum_swapTerm",
+          "signature": "iv_eq_sum_swapTerm : ∀ {q ℓ : Nat} (s w s' w' : Fin ℓ → Fin q),\n  Eq (Lax158776.SwapDecomposition.iv (And (Eq s s') (Eq w w')))\n    (Finset.univ.sum fun S => Lax158776.SwapDecomposition.swapTerm S s w s' w')",
+          "startLine": 38,
+          "endLine": 40,
+          "doc": "`⟦s = s', w = w'⟧ = ∑_{S ⊆ [ℓ]} K_S(s, w, s', w')`."
+        }
+      ]
+    },
+    {
+      "id": "Lax158776.SwapFactorization",
+      "path": "concepts/Lax158776/SwapFactorization.lean",
+      "title": "Factorization of a swap term by anti-commutative indicators",
+      "type": "theorem",
+      "description": "For characters $g, h, x, y \\in [q]$, the *anti-commutative indicator* is\n$$u_{gh}(x, y) = \\begin{cases} 1, & (x, y) = (g, h), \\\\ -1, & (x, y) = (h, g), \\\\ 0, & \\text{otherwise}. \\end{cases}$$\nFor every $S \\subseteq [\\ell]$ and all strings $s, w, s', w' \\in [q]^\\ell$,\nthe swap term $K_S$ factors into a part depending only on $s, w$ and a part\ndepending only on $s', w'$:\n$$K_S(s, w, s', w') = \\sum_{\\substack{g, h \\in [q]^\\ell \\\\ \\forall i \\notin S:\\ g_i < h_i}}\n  \\Bigl(\\prod_{i \\in S} [\\![ s_i = g_i,\\ w_i = h_i ]\\!] \\prod_{i \\notin S} u_{g_i h_i}(s_i, w_i)\\Bigr)\n  \\Bigl(\\prod_{i \\in S} [\\![ s'_i = h_i,\\ w'_i = g_i ]\\!] \\prod_{i \\notin S} u_{g_i h_i}(s'_i, w'_i)\\Bigr).$$",
+      "sections": [
+        {
+          "title": "Formalization notes",
+          "markdown": "The swap term $K_S$ and the indicator $[\\![ \\cdot ]\\!]$ are those of the\ndecomposition of the equality indicator. The anti-commutative indicator is\nonly used with $g < h$, where the two cases of its definition are disjoint;\nthe definition below is total and gives the first case precedence."
+        }
+      ],
+      "imports": [
+        "Lax158776.SwapDecomposition"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax158776.SwapDecomposition\n\n/-!\n---\ntitle: Factorization of a swap term by anti-commutative indicators\ntype: theorem\n---\nFor characters $g, h, x, y \\in [q]$, the *anti-commutative indicator* is\n$$u_{gh}(x, y) = \\begin{cases} 1, & (x, y) = (g, h), \\\\ -1, & (x, y) = (h, g), \\\\ 0, & \\text{otherwise}. \\end{cases}$$\nFor every $S \\subseteq [\\ell]$ and all strings $s, w, s', w' \\in [q]^\\ell$,\nthe swap term $K_S$ factors into a part depending only on $s, w$ and a part\ndepending only on $s', w'$:\n$$K_S(s, w, s', w') = \\sum_{\\substack{g, h \\in [q]^\\ell \\\\ \\forall i \\notin S:\\ g_i < h_i}}\n  \\Bigl(\\prod_{i \\in S} [\\![ s_i = g_i,\\ w_i = h_i ]\\!] \\prod_{i \\notin S} u_{g_i h_i}(s_i, w_i)\\Bigr)\n  \\Bigl(\\prod_{i \\in S} [\\![ s'_i = h_i,\\ w'_i = g_i ]\\!] \\prod_{i \\notin S} u_{g_i h_i}(s'_i, w'_i)\\Bigr).$$\n\n# Formalization notes\n\nThe swap term $K_S$ and the indicator $[\\![ \\cdot ]\\!]$ are those of the\ndecomposition of the equality indicator. The anti-commutative indicator is\nonly used with $g < h$, where the two cases of its definition are disjoint;\nthe definition below is total and gives the first case precedence.\n-/\n\nnamespace Lax158776.SwapFactorization\n\nopen Lax158776.SwapDecomposition\n\nvariable {q ℓ : ℕ}\n\n/-- The anti-commutative indicator `u_{gh}(x, y)`: `1` at `(g, h)`, `-1` at `(h, g)`,\nand `0` otherwise. -/\ndef antiComm (g h x y : Fin q) : ℤ :=\n  if x = g ∧ y = h then 1 else if x = h ∧ y = g then -1 else 0\n\n/-- Lemma 3: `K_S(s, w, s', w')` is a sum over `g, h ∈ [q]^ℓ` with `g_i < h_i` for all\n`i ∉ S` of a product of a factor in `s, w` and a factor in `s', w'`. -/\naxiom swapTerm_eq_sum (S : Finset (Fin ℓ)) (s w s' w' : Fin ℓ → Fin q) :\n    swapTerm S s w s' w' =\n      ∑ g : Fin ℓ → Fin q, ∑ h : Fin ℓ → Fin q,\n        if ∀ i ∉ S, g i < h i then\n          ((∏ i ∈ S, iv (s i = g i ∧ w i = h i)) *\n              ∏ i ∈ Sᶜ, antiComm (g i) (h i) (s i) (w i)) *\n            ((∏ i ∈ S, iv (s' i = h i ∧ w' i = g i)) *\n              ∏ i ∈ Sᶜ, antiComm (g i) (h i) (s' i) (w' i))\n        else 0\n\nend Lax158776.SwapFactorization\n",
+      "statements": [
+        {
+          "id": "Lax158776.SwapFactorization.swapTerm_eq_sum",
+          "signature": "swapTerm_eq_sum : ∀ {q ℓ : Nat} (S : Finset (Fin ℓ)) (s w s' w' : Fin ℓ → Fin q),\n  Eq (Lax158776.SwapDecomposition.swapTerm S s w s' w')\n    (Finset.univ.sum fun g =>\n      Finset.univ.sum fun h =>\n        ite (∀ (i : Fin ℓ), Not (SetLike.instMembership.mem S i) → instLTFin.lt (g i) (h i))\n          (instHMul.hMul\n            (instHMul.hMul (S.prod fun i => Lax158776.SwapDecomposition.iv (And (Eq (s i) (g i)) (Eq (w i) (h i))))\n              ((Finset.booleanAlgebra.compl S).prod fun i =>\n                Lax158776.SwapFactorization.antiComm (g i) (h i) (s i) (w i)))\n            (instHMul.hMul (S.prod fun i => Lax158776.SwapDecomposition.iv (And (Eq (s' i) (h i)) (Eq (w' i) (g i))))\n              ((Finset.booleanAlgebra.compl S).prod fun i =>\n                Lax158776.SwapFactorization.antiComm (g i) (h i) (s' i) (w' i))))\n          0)",
+          "startLine": 36,
+          "endLine": 46,
+          "doc": "Lemma 3: `K_S(s, w, s', w')` is a sum over `g, h ∈ [q]^ℓ` with `g_i < h_i` for all\n`i ∉ S` of a product of a factor in `s, w` and a factor in `s', w'`."
+        }
+      ]
+    },
+    {
+      "id": "Lax158776.SwapSupport",
+      "path": "concepts/Lax158776/SwapSupport.lean",
+      "title": "Support of a swap term",
+      "type": "theorem",
+      "description": "Fix $S \\subseteq [\\ell]$. For strings $s, w' \\in [q]^\\ell$, let\n$$\\mathcal S_{s,w'} = \\{ (w, s') \\in [q]^\\ell \\times [q]^\\ell \\mid K_S(s, w, s', w') \\neq 0 \\}.$$\nThen\n$$\\bigl|\\{ (s, w') \\mid \\mathcal S_{s,w'} \\neq \\emptyset \\}\\bigr| \\le q^{2\\ell - |S|}\n\\qquad\\text{and}\\qquad\n\\sum_{s, w' \\in [q]^\\ell} |\\mathcal S_{s,w'}| \\le q^{2\\ell}\\, 2^{\\ell - |S|}.$$",
+      "sections": [
+        {
+          "title": "Formalization notes",
+          "markdown": "The swap term $K_S$ is that of the decomposition of the equality indicator.\nThis concept states the two counting bounds of the lemma. Its further claim,\nthat $\\mathcal S_{s,w'}$ can be enumerated in $O(\\ell(1 + |\\mathcal S_{s,w'}|))$\ntime and $O(\\ell)$ space, is a property of an algorithm; it is realized and\naccounted for inside the program of the main theorem rather than stated\nseparately."
+        }
+      ],
+      "imports": [
+        "Lax158776.SwapDecomposition"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax158776.SwapDecomposition\n\n/-!\n---\ntitle: Support of a swap term\ntype: theorem\n---\nFix $S \\subseteq [\\ell]$. For strings $s, w' \\in [q]^\\ell$, let\n$$\\mathcal S_{s,w'} = \\{ (w, s') \\in [q]^\\ell \\times [q]^\\ell \\mid K_S(s, w, s', w') \\neq 0 \\}.$$\nThen\n$$\\bigl|\\{ (s, w') \\mid \\mathcal S_{s,w'} \\neq \\emptyset \\}\\bigr| \\le q^{2\\ell - |S|}\n\\qquad\\text{and}\\qquad\n\\sum_{s, w' \\in [q]^\\ell} |\\mathcal S_{s,w'}| \\le q^{2\\ell}\\, 2^{\\ell - |S|}.$$\n\n# Formalization notes\n\nThe swap term $K_S$ is that of the decomposition of the equality indicator.\nThis concept states the two counting bounds of the lemma. Its further claim,\nthat $\\mathcal S_{s,w'}$ can be enumerated in $O(\\ell(1 + |\\mathcal S_{s,w'}|))$\ntime and $O(\\ell)$ space, is a property of an algorithm; it is realized and\naccounted for inside the program of the main theorem rather than stated\nseparately.\n-/\n\nnamespace Lax158776.SwapSupport\n\nopen Lax158776.SwapDecomposition\n\nvariable {q ℓ : ℕ}\n\n/-- The support `𝒮_{s,w'}`: the pairs `(w, s')` for which `K_S(s, w, s', w')` is nonzero. -/\ndef support (S : Finset (Fin ℓ)) (s w' : Fin ℓ → Fin q) :\n    Finset ((Fin ℓ → Fin q) × (Fin ℓ → Fin q)) :=\n  {p | swapTerm S s p.1 p.2 w' ≠ 0}\n\n/-- Lemma 4, first bound: at most `q ^ (2ℓ - |S|)` pairs `(s, w')` have a nonempty support. -/\naxiom card_support_nonempty_le (S : Finset (Fin ℓ)) :\n    (Finset.univ.filter fun p : (Fin ℓ → Fin q) × (Fin ℓ → Fin q) =>\n        (support S p.1 p.2).Nonempty).card ≤ q ^ (2 * ℓ - S.card)\n\n/-- Lemma 4, second bound: the supports have total size at most `q ^ (2ℓ) * 2 ^ (ℓ - |S|)`. -/\naxiom sum_card_support_le (S : Finset (Fin ℓ)) :\n    ∑ s : Fin ℓ → Fin q, ∑ w' : Fin ℓ → Fin q, (support S s w').card ≤\n      q ^ (2 * ℓ) * 2 ^ (ℓ - S.card)\n\nend Lax158776.SwapSupport\n",
+      "statements": [
+        {
+          "id": "Lax158776.SwapSupport.card_support_nonempty_le",
+          "signature": "card_support_nonempty_le : ∀ {q ℓ : Nat} (S : Finset (Fin ℓ)),\n  instLENat.le (Finset.filter (fun p => (Lax158776.SwapSupport.support S p.fst p.snd).Nonempty) Finset.univ).card\n    (instHPow.hPow q (instHSub.hSub (instHMul.hMul 2 ℓ) S.card))",
+          "startLine": 36,
+          "endLine": 39,
+          "doc": "Lemma 4, first bound: at most `q ^ (2ℓ - |S|)` pairs `(s, w')` have a nonempty support."
+        },
+        {
+          "id": "Lax158776.SwapSupport.sum_card_support_le",
+          "signature": "sum_card_support_le : ∀ {q ℓ : Nat} (S : Finset (Fin ℓ)),\n  instLENat.le (Finset.univ.sum fun s => Finset.univ.sum fun w' => (Lax158776.SwapSupport.support S s w').card)\n    (instHMul.hMul (instHPow.hPow q (instHMul.hMul 2 ℓ)) (instHPow.hPow 2 (instHSub.hSub ℓ S.card)))",
+          "startLine": 41,
+          "endLine": 44,
+          "doc": "Lemma 4, second bound: the supports have total size at most `q ^ (2ℓ) * 2 ^ (ℓ - |S|)`."
+        }
+      ]
+    }
+  ],
+  "proofs": [
+    {
+      "id": "Lax158776Proofs.SixCliqueCounting.sixCliqueCounting",
+      "path": "proofs/Lax158776Proofs/SixCliqueCounting.lean",
+      "conclusion": "Lax158776.SixCliqueCounting.sixCliqueCounting",
+      "assumptions": [
+        "Lax158776.SwapDecomposition.iv_eq_sum_swapTerm",
+        "Lax158776.SwapFactorization.swapTerm_eq_sum",
+        "Lax158776.SwapSupport.card_support_nonempty_le",
+        "Lax158776.SwapSupport.sum_card_support_le"
+      ],
+      "description": "The program evaluates `Z = ∑_{S ⊆ [ℓ]} Z_S = 6! · #(6-cliques)`, each `Z_S` by the\nfactored evaluation (Lemma 5, via Lemma 3) when `9|S| ≤ t` and by the direct evaluation\n(Lemma 6, via Lemma 4) otherwise, with `q = 256` and words of `64 (⌊\\log₂(n+2)⌋ + 1)` bits.\nIt is written in a small expression language whose compiler to the word RAM is verified:\ncompiled code computes the value of the expression, runs within an explicit cost, and\nuses a number of cells bounded by the nesting height of the expression. The cost is\n`O(t^d (2^(46 t) + N^6 ∑_S \\min(2^(|S|-t), q^(-|S|))))` for `N = 256^t`, which is\n`O(N^(6 - 1/32) polylog N) ⊆ O((n+2)^5.97)`."
+    },
+    {
+      "id": "Lax158776Proofs.SwapDecomposition.iv_eq_sum_swapTerm",
+      "path": "proofs/Lax158776Proofs/SwapDecomposition.lean",
+      "conclusion": "Lax158776.SwapDecomposition.iv_eq_sum_swapTerm",
+      "assumptions": [],
+      "description": "The indicator factors as a product over indices; writing each factor as\n`A_i + (B_i - A_i)` with `A_i` the swapped indicator and expanding the product gives the sum over `S`."
+    },
+    {
+      "id": "Lax158776Proofs.SwapFactorization.swapTerm_eq_sum",
+      "path": "proofs/Lax158776Proofs/SwapFactorization.lean",
+      "conclusion": "Lax158776.SwapFactorization.swapTerm_eq_sum",
+      "assumptions": [],
+      "description": "Each factor of the swap term is expanded by identity (1) at indices in `S` and identity (2)\nelsewhere; multiplying out the product of sums gives a sum over pairs of strings `g, h`."
+    },
+    {
+      "id": "Lax158776Proofs.SwapSupport.card_support_nonempty_le",
+      "path": "proofs/Lax158776Proofs/SwapSupport.lean",
+      "conclusion": "Lax158776.SwapSupport.card_support_nonempty_le",
+      "assumptions": [],
+      "description": "A pair `(s, w')` with nonempty support satisfies `s_i = w'_i` for every `i ∈ S`, so it is\ndetermined by its values on `S` (one string) and on the complement of `S` (two strings)."
+    },
+    {
+      "id": "Lax158776Proofs.SwapSupport.sum_card_support_le",
+      "path": "proofs/Lax158776Proofs/SwapSupport.lean",
+      "conclusion": "Lax158776.SwapSupport.sum_card_support_le",
+      "assumptions": [],
+      "description": "The total size of the supports counts quadruples `(s, w, s', w')` with a nonzero swap term; at each\nindex the local factor is nonzero for at most `q²` choices if the index is in `S` and at most\n`2q²` choices otherwise."
+    }
+  ],
+  "capture": {
+    "formatVersion": 1,
+    "digest": "eafce425095e95cdd1d7d86fe1a687c476f964b0075af42b2727bcc3d5502396",
+    "sourceCommit": "ee3b7687a686e3dcf976d46f8140239900af1af6",
+    "leanToolchain": "leanprover/lean4:v4.33.0",
+    "mathlibCommit": "db584cd6d46c92f209a44c0f1c829460d327499d",
+    "files": [
+      {
+        "path": "concepts/ir/Lax158776/AdjacencyMatrix.c",
+        "bytes": 4889,
+        "sha256": "f39758e6a494b71639077689c5becba8af29d9bfd36f8fe957e71681f15a1ddc"
+      },
+      {
+        "path": "concepts/ir/Lax158776/AdjacencyMatrix.c.hash",
+        "bytes": 16,
+        "sha256": "b7db06e7e6b789e5622293d8af7115b9aaabc1cfda3344c7ed74769645b655e4"
+      },
+      {
+        "path": "concepts/ir/Lax158776/MemoryBound.c",
+        "bytes": 1311,
+        "sha256": "1f92f10ccd49b7365f8290b513f73b8f20f24dcb8eda69c185000320fda19161"
+      },
+      {
+        "path": "concepts/ir/Lax158776/MemoryBound.c.hash",
+        "bytes": 16,
+        "sha256": "537cc12f4115ea93918a5f8886b476a1292dd8baf45e85ff8be68d9375524fbb"
+      },
+      {
+        "path": "concepts/ir/Lax158776/SixCliqueCounting.c",
+        "bytes": 2398,
+        "sha256": "30d85ebf0f485c4f6f346e1a67ef0b4a19774cde57b11115993f155a85cab123"
+      },
+      {
+        "path": "concepts/ir/Lax158776/SixCliqueCounting.c.hash",
+        "bytes": 16,
+        "sha256": "379d5972611785403867bb02f7f30bc484fdadd4dbb9dc5d2d3ac813ce51add9"
+      },
+      {
+        "path": "concepts/ir/Lax158776/SwapDecomposition.c",
+        "bytes": 31728,
+        "sha256": "01a165613c905012515c458ac2efd637f32e3de20109d3b06fbe3ce460eec533"
+      },
+      {
+        "path": "concepts/ir/Lax158776/SwapDecomposition.c.hash",
+        "bytes": 16,
+        "sha256": "df08101b03ee56f9c8e4a606f1f8f2e8f8ad59bd779bfc2492acc8ba1884edb7"
+      },
+      {
+        "path": "concepts/ir/Lax158776/SwapFactorization.c",
+        "bytes": 6547,
+        "sha256": "5ae1ece352c472f5d72561d3406a0798e711b4d36d1b08179b60e69e21b74f30"
+      },
+      {
+        "path": "concepts/ir/Lax158776/SwapFactorization.c.hash",
+        "bytes": 16,
+        "sha256": "213aba3f7c9a9136e1982482311089f0cbd6b834b8607f316bd143f6c2d38d24"
+      },
+      {
+        "path": "concepts/ir/Lax158776/SwapSupport.c",
+        "bytes": 26833,
+        "sha256": "2724c5fd971816cc83613b65aed725b8f58aa20bc861603afab008175ff5b8c9"
+      },
+      {
+        "path": "concepts/ir/Lax158776/SwapSupport.c.hash",
+        "bytes": 16,
+        "sha256": "b22dc53f1f96c212d1f697bf4f8226a429fb5ccdcbf0656b5c9362860c954cc8"
+      },
+      {
+        "path": "concepts/ir/Lax158776.c",
+        "bytes": 2547,
+        "sha256": "e67be11d1ea8aee86db599699c561382b05a18d493996e365637053c09cdfef9"
+      },
+      {
+        "path": "concepts/ir/Lax158776.c.hash",
+        "bytes": 16,
+        "sha256": "2ed4c71cdcdf237942fc13a9610851ef659eaf35fe1b02cf04cad6ce306f1c7f"
+      },
+      {
+        "path": "concepts/lib/Lax158776/AdjacencyMatrix.ilean",
+        "bytes": 1770,
+        "sha256": "31a7118f9be6be5c89f7c5905aba84ff2dbec28b642e93d8115a170aff41978b"
+      },
+      {
+        "path": "concepts/lib/Lax158776/AdjacencyMatrix.ilean.hash",
+        "bytes": 16,
+        "sha256": "6bb6d5da8dbf432a1720674124d352daf60fb3bd9b555bd627298152971b01aa"
+      },
+      {
+        "path": "concepts/lib/Lax158776/AdjacencyMatrix.olean",
+        "bytes": 25720,
+        "sha256": "c17e5525f6e28491b780c20101e7fd8fd8e2f78f8964e688cecf87b2d5658d5a"
+      },
+      {
+        "path": "concepts/lib/Lax158776/AdjacencyMatrix.olean.hash",
+        "bytes": 16,
+        "sha256": "0d7e7ee270703806d958897b5b0eb0355bb8c1a3fe804785038081f08dddefe5"
+      },
+      {
+        "path": "concepts/lib/Lax158776/AdjacencyMatrix.trace",
+        "bytes": 2297,
+        "sha256": "22c3b9d90f3a17a7e9466c0d643ab102d0feef0527faa1995bc03ff5e6f88cf4"
+      },
+      {
+        "path": "concepts/lib/Lax158776/MemoryBound.ilean",
+        "bytes": 1656,
+        "sha256": "a1c7bccad798d2c2629f63a7fa6f8c4153f1824522e961432949bbfec02e3d58"
+      },
+      {
+        "path": "concepts/lib/Lax158776/MemoryBound.ilean.hash",
+        "bytes": 16,
+        "sha256": "67b72fa188861fb0fc38e3bfd5799c9a5e89daf635f9c59d742150a31b17a0ba"
+      },
+      {
+        "path": "concepts/lib/Lax158776/MemoryBound.olean",
+        "bytes": 9648,
+        "sha256": "fe154449d97665fca364e94da06c171b3aa1d4d7ad8074c33b196e6fda42c740"
+      },
+      {
+        "path": "concepts/lib/Lax158776/MemoryBound.olean.hash",
+        "bytes": 16,
+        "sha256": "a4a069c5ef7fee2f8f1e1ebf49040c562a7652a94149f8e58cd25078cb223506"
+      },
+      {
+        "path": "concepts/lib/Lax158776/MemoryBound.trace",
+        "bytes": 2203,
+        "sha256": "6e6a0cb874a3d9a0c7e9a2cb313f81967a0a183b18fee6da3f65154e644d53dd"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SixCliqueCounting.ilean",
+        "bytes": 3212,
+        "sha256": "7137a886507b9974b33b0583a8fac005465c8312c1d54c93729157265c2fa4d5"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SixCliqueCounting.ilean.hash",
+        "bytes": 16,
+        "sha256": "72479f9a985f1495bf04e13ae21fad1005521e7a4b9937f96a929221c1e9ee20"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SixCliqueCounting.olean",
+        "bytes": 18144,
+        "sha256": "e62e0b94623e61c8ba30457763c2efad69161126936604219f22abb5be756154"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SixCliqueCounting.olean.hash",
+        "bytes": 16,
+        "sha256": "38dd4af073aa15d7111a8183112123232eef63ac67febfe3bdfa77c2a04ea4ca"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SixCliqueCounting.trace",
+        "bytes": 2970,
+        "sha256": "b7e237f66bb11c2dd7abbff5df8b499e662bef711f8ae5ca103d840fc424a4cb"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SwapDecomposition.ilean",
+        "bytes": 2191,
+        "sha256": "b26ddd04c568ab23ac079b674326006b75b04adfdfc2e732e8a1fcda07919087"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SwapDecomposition.ilean.hash",
+        "bytes": 16,
+        "sha256": "9c3ce8e9c406c5c24056df1041ebbd1bdcb52e7cf95cf74e0eb6f05320fe0dd1"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SwapDecomposition.olean",
+        "bytes": 100360,
+        "sha256": "67fc3817a6f0eff0ce5da379a978263cb53729aacfb67b4f0e5688237bb7026f"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SwapDecomposition.olean.hash",
+        "bytes": 16,
+        "sha256": "8d8552f73293ae487dce5001052335086abb90e79b2aa4f316fadd5bd926c29a"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SwapDecomposition.trace",
+        "bytes": 2461,
+        "sha256": "8ee6d921e00cb1d938cae1bdc743573ab73548e0df1a72b778b50bfa59241c84"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SwapFactorization.ilean",
+        "bytes": 2095,
+        "sha256": "8c337b6bdff5267561bceafe1556772109e39ff2dec80743345d04f373d0ff42"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SwapFactorization.ilean.hash",
+        "bytes": 16,
+        "sha256": "4a9b3f669fb4915c87d92a1301ae85b0c2a91c3a1c92a489e033b9e6be168233"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SwapFactorization.olean",
+        "bytes": 40232,
+        "sha256": "f5ef7b1b3da36e5bd0e8eec6818af8673d5eee1ee5466fe56ff57c25d9d87790"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SwapFactorization.olean.hash",
+        "bytes": 16,
+        "sha256": "61bac8f0df367aed5ab437f9dbebf6d8e3971575aeb3cee0cb14da9e98cdcd7b"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SwapFactorization.trace",
+        "bytes": 2280,
+        "sha256": "5cbc889a362d4bc17f900aea38024576877f0153e41476079498cff324629367"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SwapSupport.ilean",
+        "bytes": 3758,
+        "sha256": "5f08cf2ae63667978b38595d24a7507cc52997e0fa184ef8d09776f28bedaf6b"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SwapSupport.ilean.hash",
+        "bytes": 16,
+        "sha256": "84a6e095b6dc6438d48e251c62e0a7ad0393f82125a15e28a43abca7c2b475e6"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SwapSupport.olean",
+        "bytes": 75520,
+        "sha256": "ae381a1f41a6e6e5c483953bfc46fbe9d2436ac3957d91ea2edc7f4f6818c2a3"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SwapSupport.olean.hash",
+        "bytes": 16,
+        "sha256": "75ade3891232b899738fd68f65c84b4b51fddbe0b302524c89059efaf1ad6eea"
+      },
+      {
+        "path": "concepts/lib/Lax158776/SwapSupport.trace",
+        "bytes": 2238,
+        "sha256": "eba63d19bb81ccae6ee6a7002000ec722eb3474fee6063c979dbf7e2e04d20d9"
+      },
+      {
+        "path": "concepts/lib/Lax158776.ilean",
+        "bytes": 365,
+        "sha256": "fe742561a6a9062b319787b9f59ec72eb6ee3ed09aa792f279f8f1a82c19c1f5"
+      },
+      {
+        "path": "concepts/lib/Lax158776.ilean.hash",
+        "bytes": 16,
+        "sha256": "d23337c12e884d10b99735cf69d4286b853952e819a96803fa1c86c3894de08b"
+      },
+      {
+        "path": "concepts/lib/Lax158776.olean",
+        "bytes": 2112,
+        "sha256": "9219d0941cab4e79c22cf7605f8220b5724f5fc85fd3d8bfa7755c105fb41a87"
+      },
+      {
+        "path": "concepts/lib/Lax158776.olean.hash",
+        "bytes": 16,
+        "sha256": "5128917551539570d6da5a679e72a82ef7d1a20f8e639eb842ec5a9954aa0951"
+      },
+      {
+        "path": "concepts/lib/Lax158776.trace",
+        "bytes": 2947,
+        "sha256": "c4bbe6c2b91b02cc1c19288dbdc08817ef1c66576989abe35e7bc8d2cf255272"
+      },
+      {
+        "path": "concepts/package/lake-manifest.json",
+        "bytes": 3581,
+        "sha256": "e9a2d933786c0450f3a236b5914c11da6172b3c65f40c81a6a9dc345d0750989"
+      },
+      {
+        "path": "concepts/package/lakefile.toml",
+        "bytes": 627,
+        "sha256": "ca959e03805d41b7d2c07729c0e1117e52a257e465dc0ebf633284a1fffd96f2"
+      },
+      {
+        "path": "concepts/package/Lax158776/AdjacencyMatrix.lean",
+        "bytes": 1368,
+        "sha256": "4387ccfdc448dbec75dab470ffc8025f1d5409d9762ab3d93dc4003900bb7761"
+      },
+      {
+        "path": "concepts/package/Lax158776/MemoryBound.lean",
+        "bytes": 1281,
+        "sha256": "7474b65036cc16f98e07e70ee677497d68ec6e211c49a03bab7516816e1ff8e4"
+      },
+      {
+        "path": "concepts/package/Lax158776/SixCliqueCounting.lean",
+        "bytes": 2382,
+        "sha256": "e1249c0d13491912f3b4afa2e57781ef0921d261896a09aabe46c2cc7f335392"
+      },
+      {
+        "path": "concepts/package/Lax158776/SwapDecomposition.lean",
+        "bytes": 1840,
+        "sha256": "fdd13783081cf71593b2d0415ac536832eea742664120dbc46d9876dff6e0871"
+      },
+      {
+        "path": "concepts/package/Lax158776/SwapFactorization.lean",
+        "bytes": 2106,
+        "sha256": "d58e5ddcb1ab5317411b6b62fcf475b7d50dca62f5c62140d365e99724aebece"
+      },
+      {
+        "path": "concepts/package/Lax158776/SwapSupport.lean",
+        "bytes": 1824,
+        "sha256": "02b215b0ce91a14ead1be8be1e9a350427fbada412df64fdc3a190806df405ea"
+      },
+      {
+        "path": "concepts/package/Lax158776.lean",
+        "bytes": 196,
+        "sha256": "b2e195fd0e7129cca4784124cc5f3465468ae8b2948c904222ee223df21534dc"
+      },
+      {
+        "path": "concepts/package/lean-toolchain",
+        "bytes": 25,
+        "sha256": "302cd63c54178885b89e669f33b38f12f4dd7ae7e5cac537b3203e3768d8fb2b"
+      },
+      {
+        "path": "paper/bibliography.bib",
+        "bytes": 3897,
+        "sha256": "d3c2847da47024f97a1fd54c220427d65ccba73eaf703d2e8cfaf827be714054"
+      },
+      {
+        "path": "paper/main.tex",
+        "bytes": 32223,
+        "sha256": "408d8c4a8a93fd8c5840876dbf7af7bf5c74735515358666857319a295a512e5"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/Asymptotics.c",
+        "bytes": 5592,
+        "sha256": "59b4b01aebc27db794dab3af34021df9e67066d32603dc6a50b0e75e5b6ebecb"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/Asymptotics.c.hash",
+        "bytes": 16,
+        "sha256": "03fc6ba69b2ec08966a79b8a5f8dd5a280dc5e3fe593b6134411810107e7df08"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/Machine/Code.c",
+        "bytes": 90951,
+        "sha256": "d734213a3b1e667e4de23239d8608d519483b8a3cb00f363d4587b58d72e3496"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/Machine/Code.c.hash",
+        "bytes": 16,
+        "sha256": "5bb9683d4f1eb484057ae1ea25702c87e42e957d3d3589abb31a3b5dbed63dd3"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/Machine/Ex.c",
+        "bytes": 83667,
+        "sha256": "0d8245e8c3687f8414995371618f34d1a579724ab007218d56a6bc2e85bdde57"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/Machine/Ex.c.hash",
+        "bytes": 16,
+        "sha256": "f8df3c5f28b304755bb4e6c22f71f94f52daf8fc59d171a0286cfc1ebc8f3acc"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/Machine/ExSpec.c",
+        "bytes": 35823,
+        "sha256": "d32b046ed2b54590b3be084d029bac08ecbf91a9d12066cd35f4b5894a0177d1"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/Machine/ExSpec.c.hash",
+        "bytes": 16,
+        "sha256": "e8878337875a68b9d532d99a913f019a17ce0c6119248e706f52294245e6a555"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/Machine/Program.c",
+        "bytes": 68627,
+        "sha256": "c0554c42e91bb1878d71ede1641307317eb1da7a96c2e7d705ed833b10e975be"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/Machine/Program.c.hash",
+        "bytes": 16,
+        "sha256": "5a6c14ab6360ea1e4ac656200afe2b1e948226f8005c52138016a9967dc30e5a"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/Machine/Run.c",
+        "bytes": 15234,
+        "sha256": "d9f47515ff678de288da127c1282750c3f6584266e936d463ee425b4c47051ab"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/Machine/Run.c.hash",
+        "bytes": 16,
+        "sha256": "1618f9809e4d7b6be890b83f79a61dfa82dd8f914183397c6cd2be96c9c5f27e"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/Machine/Spec.c",
+        "bytes": 1397,
+        "sha256": "40a17e23e5f3ec47f09cf59d27649b8effc2ee34ec5da513f81d1ae6f58e5d9b"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/Machine/Spec.c.hash",
+        "bytes": 16,
+        "sha256": "40b256f4289828cb0bad14a19102bd729a52fcd7c1bdb9e01303f19dfd73989c"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/Model.c",
+        "bytes": 44017,
+        "sha256": "7b4d68f7001897261633a8edde62897d6e6f204d36d0f7ec83288647f83656fc"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/Model.c.hash",
+        "bytes": 16,
+        "sha256": "02e9ed9027224318b455441dddd69f6fb049da96148d21c56913d804c421eecf"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/ModelClique.c",
+        "bytes": 1365,
+        "sha256": "3036ba2a11580c0b05184ba20f17553ae25273d35aadb2e60f49b6c55015ffaa"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/ModelClique.c.hash",
+        "bytes": 16,
+        "sha256": "15b89188c78c7a4dc28afdf3740ccd103797479f11ca67f929f0d783778036e8"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/ModelDirect.c",
+        "bytes": 3339,
+        "sha256": "6a2d62ec25229be45f485cad2c081b502959274dbb6475eacf88314dd180ca97"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/ModelDirect.c.hash",
+        "bytes": 16,
+        "sha256": "bade4d5278ad8f209b0ec5ae95e0332d16b416f3575968b486515d72cf8803be"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/ModelFactored.c",
+        "bytes": 7409,
+        "sha256": "36b18fab32102ecff30f262997eb3dfa09713b16769e15ca1037acb3e1e9468f"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/ModelFactored.c.hash",
+        "bytes": 16,
+        "sha256": "a2c34c4d3e357b096855c97fe1402902e875ae239a643753197c375668452e89"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/Prog.c",
+        "bytes": 171745,
+        "sha256": "6e79893dc4a38c6e3941faa01f1a748eadbdbfe6c289d078e04409a1532a6a74"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/Prog.c.hash",
+        "bytes": 16,
+        "sha256": "074397d2bf9a5ef92eba30a954cef6f289c99f0dd7fbeca0333dfe952808c2a4"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/ProgDirect.c",
+        "bytes": 65068,
+        "sha256": "f43b90fd7045cba35bb12e5cfdb6ae9e2f451d33dd9fe9e5161f9caa03518de6"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/ProgDirect.c.hash",
+        "bytes": 16,
+        "sha256": "e9608d7c8227488273103340d66495124e05bc5f8856ebe7c40f82a5442d2ce7"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/ProgFactored.c",
+        "bytes": 326565,
+        "sha256": "dc23bb2e8d2eb5ddcbe195d4951f556c1e04a358c54beb22f7b1ea9f7899221a"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/ProgFactored.c.hash",
+        "bytes": 16,
+        "sha256": "ecc2b13af2ce7a2703ec448e7870c8d90232bf45b1f9df55daf73096e05bc56c"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/ProgMain.c",
+        "bytes": 8708,
+        "sha256": "870030db97774a495c049a18c40f39b17977c6802005af0628010bc9c7c233fc"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/ProgMain.c.hash",
+        "bytes": 16,
+        "sha256": "94ae44638bb5973bfd997a40030966e7d840a09f3d017661ff937d9d68f3f2f0"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/ProgPrelude.c",
+        "bytes": 14266,
+        "sha256": "71075174c19cb2962776eae1bf7ddbc1a400aa4ae847900b30c66d08bcf31f1a"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/ProgPrelude.c.hash",
+        "bytes": 16,
+        "sha256": "75c2ca6aaafc341059c71c00f0bb94929bac6986ed97b5e5ad85279f980e79c1"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/SixCliqueCounting.c",
+        "bytes": 1638,
+        "sha256": "3461ee46214ee6439c1cd5fc6321cf220eee5be7d5ec9e28d8223c610f790e83"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/SixCliqueCounting.c.hash",
+        "bytes": 16,
+        "sha256": "8f8c74f44aa6f088a7dc969fc6f77ed8012a9a93ad36ce1490d0f79a1397d744"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/SwapDecomposition.c",
+        "bytes": 1571,
+        "sha256": "799112773939a0f1ec5001f4024c750cc4f05e0c9af2bedab30cbd48339d339b"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/SwapDecomposition.c.hash",
+        "bytes": 16,
+        "sha256": "c823f511fc3ff786b64652df07f4c3abdf8154aa5aeabccca934ae2a9051d531"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/SwapFactorization.c",
+        "bytes": 8758,
+        "sha256": "b09f11c322243e6b25f7ffffd7947274829fa449e19e865b112dcd94894ff7aa"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/SwapFactorization.c.hash",
+        "bytes": 16,
+        "sha256": "04ee7bc6530dc582f7a87619d9909c5bb2992e8e760bc091ffcf011725bbcfa1"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/SwapSupport.c",
+        "bytes": 8487,
+        "sha256": "197a49db3358e285cb2b8ac90dcde0bd9a467c1736526425404d7b06cb81e087"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs/SwapSupport.c.hash",
+        "bytes": 16,
+        "sha256": "7588bf7dd03a1ffdbf3134d7af8536a369a247745feba0e79f995b7862ece034"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs.c",
+        "bytes": 6411,
+        "sha256": "64143c391fa05616d78d81e3d2abb6e5746289a6cc89ed0163f326fb78deaec3"
+      },
+      {
+        "path": "proofs/ir/Lax158776Proofs.c.hash",
+        "bytes": 16,
+        "sha256": "53dda438af4c9b4803f8b78f78e172a2178db8b7c562bbaef54781c6e488a333"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Asymptotics.ilean",
+        "bytes": 21803,
+        "sha256": "8d77526e1c41de7b04ccb632d1910fa894bd07e9192ccab0a1c1be203a3d2b90"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Asymptotics.ilean.hash",
+        "bytes": 16,
+        "sha256": "1b491a76c0bc2f64cc396aa4c58ce69ae0d95dd969811c6c396f26b42d1ccaa4"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Asymptotics.olean",
+        "bytes": 802440,
+        "sha256": "0f0002857959768389493e28b177c1b0742ea61000b073755f59080a3138d0dc"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Asymptotics.olean.hash",
+        "bytes": 16,
+        "sha256": "89cc4a5bc394a94c6fc4d3ce5141f311e2e969673ae7147117d518ee8fb04b57"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Asymptotics.trace",
+        "bytes": 2281,
+        "sha256": "2e371ae2f60e6b68fdc11a1b4730ad482407bdee7825494ed990fcda4f7e8008"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Code.ilean",
+        "bytes": 34443,
+        "sha256": "a96bc7b36908cc8704f4ba9388bf3f1fb0c0edf213de56a41868c3c3fdf706b1"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Code.ilean.hash",
+        "bytes": 16,
+        "sha256": "10f5629ce7d4704f208810f362af3496fc1ad25712b7d3b98ea7f99145c07dc4"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Code.olean",
+        "bytes": 1133488,
+        "sha256": "a76e4b5694fb005a3479fabf8da399586cd5b8cee9eddd5f379b13acf1c9c7ee"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Code.olean.hash",
+        "bytes": 16,
+        "sha256": "2963489580dd3363440e0f5605db3b42dd562dc1ed3d43eb92686dd6af16b150"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Code.trace",
+        "bytes": 2434,
+        "sha256": "b63e903f31e9e8f2d3ea60dec28fa00816ebbdd71f33f7ca7c4f0b413a2a0205"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Ex.ilean",
+        "bytes": 18351,
+        "sha256": "4b779b097d693cec2dd279f997a16a680f378149ea46509b3066a046f7b80c53"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Ex.ilean.hash",
+        "bytes": 16,
+        "sha256": "14aadc9a8fe767f6cd7541326d8dd7066c63d448ae30c5917444532c0ebf1c1a"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Ex.olean",
+        "bytes": 492064,
+        "sha256": "356bd775b52ece132ebe209402115a51571fa390b184314da562b7ccae5a492c"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Ex.olean.hash",
+        "bytes": 16,
+        "sha256": "ce77d7c83805a76dc0ed071c523d9eb83e2be3b049297f7c662404b37d66bd8a"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Ex.trace",
+        "bytes": 2323,
+        "sha256": "bf0cd466768b39a7811fca74bd1328edefa411b28017f8591acfaf1f53ec7c59"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/ExSpec.ilean",
+        "bytes": 50690,
+        "sha256": "ee1653ac61b221d5d21a90be966ec34508389c98a43057e0ef950a65beeb56f8"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/ExSpec.ilean.hash",
+        "bytes": 16,
+        "sha256": "34b2622b91957d358f2dcf72413729f3c05fa105c5f3428a1809fc3e71ea77db"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/ExSpec.olean",
+        "bytes": 2328832,
+        "sha256": "4843dd04e42fee15b19d0738daacdf107729ae496d0a86de92bde64b729a3d5f"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/ExSpec.olean.hash",
+        "bytes": 16,
+        "sha256": "38ebe71b6cb8d3cc06723e5937c874b900ceb29a901cc32f74b9d8bafe67b447"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/ExSpec.trace",
+        "bytes": 2347,
+        "sha256": "df6e0525df6e89628ab495f868f126f7de68405f5f2003b16484a61f5467ccbd"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Program.ilean",
+        "bytes": 17733,
+        "sha256": "1d84e90f70bac2390b18beb7c9375e851b94480edb51083c2d3687092faa1fe2"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Program.ilean.hash",
+        "bytes": 16,
+        "sha256": "ae5afe9d2784debd3d0b7b6a4da55e7cb65c3851ff6c98a30da4c0662b2cca2f"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Program.olean",
+        "bytes": 609928,
+        "sha256": "76d3f834df95eb7b423c1419ae4ae09d667126f88e3a2fbb82c26184f200fde6"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Program.olean.hash",
+        "bytes": 16,
+        "sha256": "2fea33b0218f4dfdd0aa731f87acb3a5384e9ef3b00979f39701bccec934dc91"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Program.trace",
+        "bytes": 2506,
+        "sha256": "8dac15674b2d0c882cab611e5063244171632124f6bb973870c4be71c8151e32"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Run.ilean",
+        "bytes": 14515,
+        "sha256": "49443a5baef31bf75631a2170cbbc6cde368d129cae3a24767f8d271df5a3b75"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Run.ilean.hash",
+        "bytes": 16,
+        "sha256": "00b3a759bfc84164ced756d7ea994d0da4adb0ffc5be62756ab5da6297627a6b"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Run.olean",
+        "bytes": 435184,
+        "sha256": "59917fe9d952361fb3102ba80093d30e029327d283c917b8414e04b64546b737"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Run.olean.hash",
+        "bytes": 16,
+        "sha256": "9de9534ac9c7dea4653a2c7e574c72e67d22aa436dbc31eea4908d3e85549bfc"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Run.trace",
+        "bytes": 2334,
+        "sha256": "6117b203718f2d26cad8f29e6c89bafaf850158553c15237a991e6f5a804bca1"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Spec.ilean",
+        "bytes": 2936,
+        "sha256": "b084f7c45a50d6f81470947eb614943fc03645b3bae607cab48142c093b5a9d7"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Spec.ilean.hash",
+        "bytes": 16,
+        "sha256": "ecf042b333462750a27fc775035c0ca587a95920e105e5600288230897466a01"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Spec.olean",
+        "bytes": 78552,
+        "sha256": "2b12aed5b8f16ea43c703a7ea75bbca1d8bd35711fe21be413509d83b2458671"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Spec.olean.hash",
+        "bytes": 16,
+        "sha256": "872d1b4d6a00cc07841c2caaa5c7d13bcd4361aecfd464f6cf5bb4a975ba6c8e"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Machine/Spec.trace",
+        "bytes": 2343,
+        "sha256": "d0bc89c2cce9de686ac9fbb2a7ab370bc0009ae4c3bd28c1bf13b12b97ec25d6"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Model.ilean",
+        "bytes": 18536,
+        "sha256": "95cb90db26a94f9f6b1cc56d7943114f1b07e376cf49173c12fd447f77d1ea22"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Model.ilean.hash",
+        "bytes": 16,
+        "sha256": "fbf77e26b21b899c252953b78d88f50756a69e5e3cd7240b6032dfc12b431fc0"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Model.olean",
+        "bytes": 171736,
+        "sha256": "9b245573bc34d85b7000fc996df32e450533d2f0006ca9193e1a85deeb51ad91"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Model.olean.hash",
+        "bytes": 16,
+        "sha256": "887061bd917888f2283df945c73af1e4b37d2d9c1122f556c1a4e2c6fca6266d"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Model.trace",
+        "bytes": 2721,
+        "sha256": "a12a01778f4de839898e104798148beb155c6cfe77b2a85ac128f442d511e7b9"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ModelClique.ilean",
+        "bytes": 39834,
+        "sha256": "228366c97624c8b4559ed1737ab4e4f0a08f4c7a290b5f1862fe5d8b52f2e72c"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ModelClique.ilean.hash",
+        "bytes": 16,
+        "sha256": "4e03da8487b4e1179185aaed8e6c35e2d81029ce57b812a79bcff0868c542c29"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ModelClique.olean",
+        "bytes": 1744880,
+        "sha256": "bfe31f164dcdcbe8064bb1d51dd893ca4ed29fd87f03233052ddc876ae4e4eb4"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ModelClique.olean.hash",
+        "bytes": 16,
+        "sha256": "231f28ced80829b89af047642de19e47a31143d5cffd21678ca97f6f1205f46d"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ModelClique.trace",
+        "bytes": 2309,
+        "sha256": "83ca6e5bc1cec388000e14520cc179771f21657fdd9f0818b39fef20d6950d9f"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ModelDirect.ilean",
+        "bytes": 59162,
+        "sha256": "e762a6c9f2336330c782598bf755434bad75a0f0a07228ec364c049b6a06969c"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ModelDirect.ilean.hash",
+        "bytes": 16,
+        "sha256": "9b7748796ed83f1caae13b140211929f60effd57b0947fd375181fd5bedd2d64"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ModelDirect.olean",
+        "bytes": 1525592,
+        "sha256": "311a1e0dce4a4b909770c8e5d4ff9fb0f736b4c55c9ad993e50f49a77a12d977"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ModelDirect.olean.hash",
+        "bytes": 16,
+        "sha256": "c7b51a7e362d4cea4415f607a536d737d3e9b299350fd8fa7dabe87ffa32fee1"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ModelDirect.trace",
+        "bytes": 2309,
+        "sha256": "ce7b43c88c8279ab0c50dbd7c4d0cef9e90e15cb795e06807e37e448e41fe6d3"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ModelFactored.ilean",
+        "bytes": 72209,
+        "sha256": "bdfc056ddc5d8a260663e3c39e3df76619e13a25856d6d02c936774638ba9573"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ModelFactored.ilean.hash",
+        "bytes": 16,
+        "sha256": "809d4ef08b8cc9e7d2722c4e4602e6cd6e896e656eb331f870ce9e615ef0787d"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ModelFactored.olean",
+        "bytes": 1550240,
+        "sha256": "20f23e4766ba1ce5d9f645fe13e533f7c074128c921c46883c21b329aa446c88"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ModelFactored.olean.hash",
+        "bytes": 16,
+        "sha256": "bc0dd2bb98d8796a1fe53cc2509618cf107468a8086d6af2ee50a5e99f6902a9"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ModelFactored.trace",
+        "bytes": 2323,
+        "sha256": "dee77bd2a4398676c5450f0d7cc9989af099f0b7bc80a74491b5d6615d86da32"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Prog.ilean",
+        "bytes": 52628,
+        "sha256": "cd7a477cbd7dc4e01612a4e9c513cf545ceebfe7c6a3029e02c1fa5425cd022a"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Prog.ilean.hash",
+        "bytes": 16,
+        "sha256": "0d8982f9639c733100d7d56559c83358e32353b58b0b0add011fe3674c3e7be2"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Prog.olean",
+        "bytes": 307896,
+        "sha256": "716d24e689c46413b7a95250e9054a6c5a6d2a699ecdb0c9633995c1796e6d35"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Prog.olean.hash",
+        "bytes": 16,
+        "sha256": "4b9fa9a340fdc501825905498ee64540efade500b6bfc5b243b26f75dd14c5ca"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/Prog.trace",
+        "bytes": 2279,
+        "sha256": "62351b98c641bd9037fbd5f1fdb26bffde4bb6f3c4c8240379ce9e26e53feeb9"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgDirect.ilean",
+        "bytes": 161050,
+        "sha256": "d1c6aeb2c7112fb7c8c082b06eac73c46bf484b94fc07c5d15ff629cdcc928a3"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgDirect.ilean.hash",
+        "bytes": 16,
+        "sha256": "775a1481be7fd2fa71852966b31a4dae6f396b83746dd315b427084feb4991a1"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgDirect.olean",
+        "bytes": 3721776,
+        "sha256": "d26b247dca0c44aaaba8ae57c81f9e2fc4a140baf954770626099eb9911a5432"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgDirect.olean.hash",
+        "bytes": 16,
+        "sha256": "7a96e87f1347406cbe892fd46667fb9b0ab4766dcab17af26dddb7771a07192c"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgDirect.trace",
+        "bytes": 2826,
+        "sha256": "a43117733b55108ca849200aec8b2981aa7d7077304a36d7c1dfb8f492776419"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgFactored.ilean",
+        "bytes": 133697,
+        "sha256": "26727a758422f4bda22830e39b0ff5de444431fd7d7a5ecf361d2e2729325ff7"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgFactored.ilean.hash",
+        "bytes": 16,
+        "sha256": "099f61cdf4cd5380b00807aae6ba7c408cd5ba054d1b7faef0aa69d802341414"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgFactored.olean",
+        "bytes": 2665160,
+        "sha256": "bb77ce59397d78ffcaa43baf597e45392bac7682823a0062715f537a77052e02"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgFactored.olean.hash",
+        "bytes": 16,
+        "sha256": "f639007e3f3e7c1f7ca4d65bf67090a5c66177306bce7c2c2272eacc23c5fc3b"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgFactored.trace",
+        "bytes": 2840,
+        "sha256": "aae5deca0dedf6ae1609c992b2bf60d7d401c085b31edf144348c8ed678478f1"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgMain.ilean",
+        "bytes": 41808,
+        "sha256": "930f3a4ba1c06e5989020607426a6942bf365c21ab8a687153569ee100137e94"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgMain.ilean.hash",
+        "bytes": 16,
+        "sha256": "60db250501b73619551ea870594c857a8f6ff10b2837c5f7e726b6717ea8ad2b"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgMain.olean",
+        "bytes": 1092136,
+        "sha256": "bd55948699f5f84e4f2c193db84b1d9439589e2e5c59f9ef79da45ea0cdaac29"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgMain.olean.hash",
+        "bytes": 16,
+        "sha256": "797e903c7007dfe7eee5e174c2956a2b00b97d6fba77c4a05c73d25da3bc55aa"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgMain.trace",
+        "bytes": 2474,
+        "sha256": "2fd32ecec8dbc7192aa6b67640032e8c2cd734c60344fd2bf8df0553d6133caa"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgPrelude.ilean",
+        "bytes": 84661,
+        "sha256": "cb6806d9cd9622f3b7952b01b5ab27928883588c1b99772dcf8aa0d55bdc27ce"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgPrelude.ilean.hash",
+        "bytes": 16,
+        "sha256": "5783eaf300fbb797f9c3d5d4d5878a4f98479c707fe76d366e2070458b50b917"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgPrelude.olean",
+        "bytes": 1718872,
+        "sha256": "824c3339d632457426b1ad785ad8a7b39f7378788102c62178ceed7b2e408126"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgPrelude.olean.hash",
+        "bytes": 16,
+        "sha256": "c3ee05eea4fc8cf52210277acecb2f2822c8e484583b82a09dffa46a7e009aca"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/ProgPrelude.trace",
+        "bytes": 2927,
+        "sha256": "3b3a2d4ba4f867daae88d59125f09b2f271573a803b427c5c61bc482b2e513e6"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SixCliqueCounting.ilean",
+        "bytes": 8363,
+        "sha256": "8702f5f416137bfe53bd732f27449d2c2674560ba64a1f790375777d818d7f9a"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SixCliqueCounting.ilean.hash",
+        "bytes": 16,
+        "sha256": "d65562d62d580b535ff5617994059af773ffa5ca97d427c7b6cf609d10155977"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SixCliqueCounting.olean",
+        "bytes": 160600,
+        "sha256": "3ee62c3e688fe841d2651ba12ba7a384faeb266e67fd866f3a3762e38a96ac34"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SixCliqueCounting.olean.hash",
+        "bytes": 16,
+        "sha256": "63a3aebadd0ac129ddf56874d207514e5ce5cb7144519fa71a01ac6d770f2877"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SixCliqueCounting.trace",
+        "bytes": 2531,
+        "sha256": "17b8659210b0c6ed0091f47ce278d1b95b69698893aaab4fb5027275039cbb8a"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SwapDecomposition.ilean",
+        "bytes": 4950,
+        "sha256": "c91319b2a42559af95c0a651b2336b8000960def33ac81e7a009307665a961c2"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SwapDecomposition.ilean.hash",
+        "bytes": 16,
+        "sha256": "eac742c725426e5fe8176f7388eea28ffd156d7440083432bef3f2b73cf29b2b"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SwapDecomposition.olean",
+        "bytes": 66256,
+        "sha256": "04dc8a2c636b4c3ff37a2bb206230af8d7af0cb0cd191306cffed7988e5c8575"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SwapDecomposition.olean.hash",
+        "bytes": 16,
+        "sha256": "8fa9bba19390395d529d66f752a126dd07fb3c719097266cf75a0011ace295bf"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SwapDecomposition.trace",
+        "bytes": 2490,
+        "sha256": "ba3bb59279612579074c892b07dca238ec3eb7088e2da03453e1b42c0dd3fd00"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SwapFactorization.ilean",
+        "bytes": 20578,
+        "sha256": "c68f423c09ce5a8c50c855db64574faed318ce3cfdb9d6d9b0ea82183dc1d293"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SwapFactorization.ilean.hash",
+        "bytes": 16,
+        "sha256": "9aa12237111f07778d3a5d7ebd40d7dc2916e65a73600a39d50c9e6e6037af65"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SwapFactorization.olean",
+        "bytes": 416376,
+        "sha256": "216a697ab8f08134592647bd5fa3c00bafbd4898579853c19c00582dc1356bfd"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SwapFactorization.olean.hash",
+        "bytes": 16,
+        "sha256": "b878d706287747d04130e3a376a05a062026c1c8beb18c868808497b5536d532"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SwapFactorization.trace",
+        "bytes": 2490,
+        "sha256": "bbfcbd57682668187f351fb402e7accbf1564c8deaaa34ce090b84cadf5d2e5f"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SwapSupport.ilean",
+        "bytes": 31502,
+        "sha256": "3e14080c29ae82ebe647c004c02e0966a75f456c3c4dd29137595a344a620037"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SwapSupport.ilean.hash",
+        "bytes": 16,
+        "sha256": "f6f67e61b9e419e700e6f12e4953bd7407230bc94dadea1b1935f1c407896e4d"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SwapSupport.olean",
+        "bytes": 430072,
+        "sha256": "ea20f9903778cf508d905b625a20e8bf4bac4efd566ff788288f143e4e5d3781"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SwapSupport.olean.hash",
+        "bytes": 16,
+        "sha256": "f4c450be1da5f4722bc000354d543c10ee42c6574072efcf1ad2b4071565159c"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs/SwapSupport.trace",
+        "bytes": 2429,
+        "sha256": "4e00a30d260116675afb3c945c780b73e5bc554c17dad34a6b604e36028c27d8"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs.ilean",
+        "bytes": 1097,
+        "sha256": "a5ecf9bab1a368db90255e7e28571fa0a58fa003dd3196f6bd5c8e027afd886b"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs.ilean.hash",
+        "bytes": 16,
+        "sha256": "82bd3af70b3b77f4697a2d79db6f15388f73b7dc10ccddae4fa8f46dd853d1cc"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs.olean",
+        "bytes": 3688,
+        "sha256": "b7325d165be3bc2a532668eae4645d8242f0112c3f49f769ea696c18d6aa1e7c"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs.olean.hash",
+        "bytes": 16,
+        "sha256": "35bae298c3ffc85f107177b6f5be24163777ea437b87f6626bcecec620c96664"
+      },
+      {
+        "path": "proofs/lib/Lax158776Proofs.trace",
+        "bytes": 5427,
+        "sha256": "880dd7d3e69bc865188d3bf765a93577794ed86c738c7ffbdab282b1135b9606"
+      },
+      {
+        "path": "proofs/package/lake-manifest.json",
+        "bytes": 3771,
+        "sha256": "b20d4882ed4b86e8448e9ce04da06eea5a18ca2439795d16b9e8372e04ec0c65"
+      },
+      {
+        "path": "proofs/package/lakefile.toml",
+        "bytes": 657,
+        "sha256": "bba7edcfdf0854cdd3696739537c29a9b22e3a3e9425efe0b5d79024741fc89e"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/Asymptotics.lean",
+        "bytes": 8634,
+        "sha256": "40871def1ec4795f6076c080d4afa546306322d0c217185f810120738415cc6b"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/Machine/Code.lean",
+        "bytes": 10367,
+        "sha256": "41cf825019633887efe3715c21bcf703eabb097ccec5fdc3a0366771d3a51071"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/Machine/Ex.lean",
+        "bytes": 5932,
+        "sha256": "bcfb3926e154d35739738f415cca96f9eb158fb3370ba3c6f4da747b9e0aeb57"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/Machine/ExSpec.lean",
+        "bytes": 22864,
+        "sha256": "49eda7ebddf27f10ca2e51f6ce76020834452adfb39c3d50b928ce54006d1b16"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/Machine/Program.lean",
+        "bytes": 4941,
+        "sha256": "aef6c339a323dea23832ba341d3118207c424357cbbb93db3e468cef9d71894e"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/Machine/Run.lean",
+        "bytes": 4339,
+        "sha256": "f0efc28ae8ebf7ef7e8fd1c3d0780f8a51f0c862ae53fcb04721ae9fd002f339"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/Machine/Spec.lean",
+        "bytes": 1454,
+        "sha256": "72274ebe6c04959e9144e41a34efc63b865be7cbbf04047ca6ef8c46bfd5fd4c"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/Model.lean",
+        "bytes": 8680,
+        "sha256": "211d8206e692f38f61dd70477f9939a5824947f0f6ab184b927f50185fe8c121"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/ModelClique.lean",
+        "bytes": 13378,
+        "sha256": "cfb2f7ede2eb8851fd0075dd5d225636846ca93120ac91a21a567dbf3ed8612f"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/ModelDirect.lean",
+        "bytes": 18755,
+        "sha256": "3c833ca7f6efeaa4defc8f2a968e51c1dd77e77c57ab4e3fa42f7fe29df5e947"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/ModelFactored.lean",
+        "bytes": 23762,
+        "sha256": "29ddfe4d9c7080913d5e94dda060c9969fe1bded479c810659be4ae8069ca0c5"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/Prog.lean",
+        "bytes": 9284,
+        "sha256": "b82fcda5b631dc9f58cc5a06566a4c87cde15a05adc6e9e32d67381a69a4cae2"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/ProgDirect.lean",
+        "bytes": 46116,
+        "sha256": "6db8141158e93c5863d3b3ff818cdc0b82e658387185bbf08572526a6ab0b369"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/ProgFactored.lean",
+        "bytes": 39407,
+        "sha256": "812e836b5e34ea0f738f249f4743ef7751ed8de51238ec0de310f706e5dbc54c"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/ProgMain.lean",
+        "bytes": 12454,
+        "sha256": "3a14128b55e24bba4b35b2e9c6d9bc642e264f7ed90105dcd2dd2657c0973762"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/ProgPrelude.lean",
+        "bytes": 25365,
+        "sha256": "2a7f4504cb58ee59d6503df4c2da3a4c2546fdf7bfef4f1d6519c41bccba104f"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/SixCliqueCounting.lean",
+        "bytes": 2804,
+        "sha256": "07fd5a4fa4e8e16a2919c6a4f0a6c04bcbaebef9f116ada976358bfdfbc5d1a8"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/SwapDecomposition.lean",
+        "bytes": 1619,
+        "sha256": "379a8e9c3df5b3bacaf15952beef9bc1c2b996eac54d940e65410900ace8ca7a"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/SwapFactorization.lean",
+        "bytes": 7448,
+        "sha256": "656d878556b9894a2ec2c6de0e0424b6b86bc6dceb48e0eeb9ef11f7d5625c60"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs/SwapSupport.lean",
+        "bytes": 8502,
+        "sha256": "68adb4cf942a2963b1682fb1b76d063de954d62f50be0a774499abd4c0568ddc"
+      },
+      {
+        "path": "proofs/package/Lax158776Proofs.lean",
+        "bytes": 712,
+        "sha256": "926ea0ca32f8c168187a1ab24596bd14c585007b0fa96051873ef1181ae0daec"
+      },
+      {
+        "path": "proofs/package/lean-toolchain",
+        "bytes": 25,
+        "sha256": "302cd63c54178885b89e669f33b38f12f4dd7ae7e5cac537b3203e3768d8fb2b"
+      }
+    ],
+    "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:eafce425095e95cdd1d7d86fe1a687c476f964b0075af42b2727bcc3d5502396"
+  },
+  "paper": {
+    "folder": "paper",
+    "main": "main.tex",
+    "engine": "pdflatex",
+    "pdf": {
+      "digest": "4042ad9a624deb59d62af8ba60b27ff8ee113246f3e4cce4dbfcc42aa43c0dd1",
+      "bytes": 506646,
+      "pages": 8,
+      "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:4042ad9a624deb59d62af8ba60b27ff8ee113246f3e4cce4dbfcc42aa43c0dd1"
+    },
+    "pageSizes": [
+      [
+        595.28,
+        841.89
+      ],
+      [
+        595.28,
+        841.89
+      ],
+      [
+        595.28,
+        841.89
+      ],
+      [
+        595.28,
+        841.89
+      ],
+      [
+        595.28,
+        841.89
+      ],
+      [
+        595.28,
+        841.89
+      ],
+      [
+        595.28,
+        841.89
+      ],
+      [
+        595.28,
+        841.89
+      ]
+    ],
+    "marks": [
+      {
+        "id": "Lax158776.SixCliqueCounting",
+        "kind": "concept",
+        "begin": {
+          "page": 1,
+          "x": 364.17,
+          "y": 131.17,
+          "mode": "h"
+        },
+        "end": {
+          "page": 2,
+          "x": 65.2,
+          "y": 776.69,
+          "mode": "v"
+        }
+      },
+      {
+        "id": "Lax158776Proofs.SwapDecomposition.iv_eq_sum_swapTerm",
+        "kind": "proof",
+        "begin": {
+          "page": 3,
+          "x": 416.74,
+          "y": 710.3,
+          "mode": "h"
+        },
+        "end": {
+          "page": 3,
+          "x": 64.64,
+          "y": 597.66,
+          "mode": "h"
+        }
+      },
+      {
+        "id": "Lax158776.SwapDecomposition",
+        "kind": "concept",
+        "begin": {
+          "page": 3,
+          "x": 64.64,
+          "y": 597.66,
+          "mode": "h"
+        },
+        "end": {
+          "page": 3,
+          "x": 65.2,
+          "y": 530.96,
+          "mode": "v"
+        }
+      },
+      {
+        "id": "Lax158776.SwapFactorization",
+        "kind": "concept",
+        "begin": {
+          "page": 3,
+          "x": 284.22,
+          "y": 424.84,
+          "mode": "h"
+        },
+        "end": {
+          "page": 3,
+          "x": 65.2,
+          "y": 331.41,
+          "mode": "v"
+        }
+      },
+      {
+        "id": "Lax158776Proofs.SwapFactorization.swapTerm_eq_sum",
+        "kind": "proof",
+        "begin": {
+          "page": 3,
+          "x": 65.2,
+          "y": 331.41,
+          "mode": "v"
+        },
+        "end": {
+          "page": 4,
+          "x": 65.2,
+          "y": 776.69,
+          "mode": "v"
+        }
+      },
+      {
+        "id": "Lax158776.SwapSupport",
+        "kind": "concept",
+        "begin": {
+          "page": 4,
+          "x": 65.2,
+          "y": 748.8,
+          "mode": "v"
+        },
+        "end": {
+          "page": 4,
+          "x": 65.2,
+          "y": 712.74,
+          "mode": "v"
+        }
+      },
+      {
+        "id": "Lax158776Proofs.SwapSupport.card_support_nonempty_le",
+        "kind": "proof",
+        "begin": {
+          "page": 4,
+          "x": 65.2,
+          "y": 712.74,
+          "mode": "v"
+        },
+        "end": {
+          "page": 4,
+          "x": 215.83,
+          "y": 648.97,
+          "mode": "h"
+        }
+      },
+      {
+        "id": "Lax158776Proofs.SwapSupport.sum_card_support_le",
+        "kind": "proof",
+        "begin": {
+          "page": 4,
+          "x": 215.83,
+          "y": 648.97,
+          "mode": "h"
+        },
+        "end": {
+          "page": 4,
+          "x": 65.2,
+          "y": 489.43,
+          "mode": "v"
+        }
+      },
+      {
+        "id": "Lax158776Proofs.SixCliqueCounting.sixCliqueCounting",
+        "kind": "proof",
+        "begin": {
+          "page": 7,
+          "x": 290.55,
+          "y": 438.96,
+          "mode": "h"
+        },
+        "end": {
+          "page": 7,
+          "x": 65.2,
+          "y": 65.2,
+          "mode": "v"
+        }
+      }
+    ]
+  },
+  "lastSubmission": {
+    "commentId": 7419201614,
+    "eventCreatedAt": "2026-12-04T17:36:58Z",
+    "record": "41f50be8dd5882edbe939cf0b68a6ac052ca0f86839eacef8170c81ef5f55785",
+    "buildOutput": "d4a6c63b7f0f49c9b9bb8c49deb210b42cc776ed355115f674dbbcf47b382276",
+    "previous": {
+      "archiveSha": "601b6a6991da2b7ec48944b8977a13ddd389140b",
+      "record": "795f036d7f606dcd3f78b14c6eb43cb78192530849d0c387324811ec41e38767",
+      "buildOutput": "1fb137f0e9856aab14be2eb55f6bc2100098a299e8d7f0daab7de955ecb07471"
+    }
   }
 }
