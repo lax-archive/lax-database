@@ -4,5 +4,1328 @@
   "issue": {
     "repositoryId": 1320232165,
     "number": 254
+  },
+  "inputs": {
+    "manifest": {
+      "specVersion": "1",
+      "id": "lax-191628",
+      "leanVersion": "v4.33.0",
+      "mathlibVersion": "db584cd6d46c92f209a44c0f1c829460d327499d",
+      "title": "A lower bound for the chromatic number of rectangle Delaunay graphs",
+      "authors": [
+        {
+          "name": "GPT-6.3 Astra"
+        }
+      ],
+      "bibEntries": [],
+      "paper": {
+        "folder": "paper",
+        "main": "main.tex",
+        "engine": "pdflatex"
+      }
+    },
+    "abstract": "For every sufficiently large $n$, we construct $n$ points in the plane whose rectangle Delaunay graph has chromatic number at least $\\exp(c\\log n/\\log\\log n)$ for an absolute constant $c>0$. The construction recursively combines random partial permutations and uses short codes to bound the size of independent sets.\n"
+  },
+  "requiredByConcepts": [],
+  "requiredByProofs": [],
+  "concepts": [
+    {
+      "id": "Lax191628.Chromatic",
+      "path": "concepts/Lax191628/Chromatic.lean",
+      "title": "Chromatic number of the rectangle Delaunay graph",
+      "type": "theorem",
+      "description": "Join two labels when a closed axis-parallel rectangle isolates their two\npoints. For every sufficiently large $n$, some permutation of $n$ labels\ngives a graph of chromatic number at least $\\exp(c\\log n/\\log\\log n)$.\nRounding up expresses the real bound as an integer.",
+      "imports": [
+        "Lax191628.Geometry"
+      ],
+      "mathlibImports": [
+        "Mathlib.Algebra.Order.Floor.Semiring",
+        "Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex"
+      ],
+      "sourceText": "import Lax191628.Geometry\nimport Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex\nimport Mathlib.Algebra.Order.Floor.Semiring\n\n/-!\n---\ntitle: Chromatic number of the rectangle Delaunay graph\ntype: theorem\n---\nJoin two labels when a closed axis-parallel rectangle isolates their two\npoints. For every sufficiently large $n$, some permutation of $n$ labels\ngives a graph of chromatic number at least $\\exp(c\\log n/\\log\\log n)$.\nRounding up expresses the real bound as an integer.\n-/\n\nnamespace Lax191628.Chromatic\nopen Geometry Real\n\ndef graph {n : ℕ} (π : Equiv.Perm (Fin n)) : SimpleGraph (Fin n) where\n  Adj := Isolated π\n  symm := by\n    constructor\n    rintro p q ⟨hne,a,b,c,d,h⟩\n    exact ⟨hne.symm,a,b,c,d,fun i => (h i).trans or_comm⟩\n  loopless := ⟨fun _ h => h.1 rfl⟩\n\ndef Bound : Prop :=\n  ∃ c : ℝ, 0 < c ∧ ∃ n₀ : ℕ, ∀ n : ℕ, n₀ ≤ n →\n    ∃ π : Equiv.Perm (Fin n),\n      (⌈exp (c * log n / log (log n))⌉₊ : ℕ) ≤ (graph π).chromaticNumber\n\naxiom chromatic : Bound\n\nend Lax191628.Chromatic\n",
+      "statements": [
+        {
+          "id": "Lax191628.Chromatic.chromatic",
+          "signature": "chromatic : Lax191628.Chromatic.Bound",
+          "startLine": 32,
+          "endLine": 32
+        }
+      ]
+    },
+    {
+      "id": "Lax191628.Geometry",
+      "path": "concepts/Lax191628/Geometry.lean",
+      "title": "Increasing covers and empty rectangles",
+      "type": "definition",
+      "description": "For points with distinct coordinates, an increasing cover is an increasing\npair with empty open rectangle between the endpoints. An independent set\ncontains no such pair in either order. For a permutation, a proper rectangle\ncolouring separates any two distinct points isolated by a closed axis-parallel\nrectangle in the real plane. The indices of the permutation label its points.",
+      "imports": [],
+      "mathlibImports": [
+        "Mathlib.Analysis.SpecialFunctions.Log.Basic"
+      ],
+      "sourceText": "import Mathlib.Analysis.SpecialFunctions.Log.Basic\n\n/-!\n---\ntitle: Increasing covers and empty rectangles\ntype: definition\n---\nFor points with distinct coordinates, an increasing cover is an increasing\npair with empty open rectangle between the endpoints. An independent set\ncontains no such pair in either order. For a permutation, a proper rectangle\ncolouring separates any two distinct points isolated by a closed axis-parallel\nrectangle in the real plane. The indices of the permutation label its points.\n-/\n\nnamespace Lax191628.Geometry\n\nvariable {V D : Type} [LinearOrder D] {n : ℕ}\n\ndef Cover (x y : V → D) (p q : V) : Prop :=\n  x p < x q ∧ y p < y q ∧\n  ¬ ∃ r, x p < x r ∧ x r < x q ∧ y p < y r ∧ y r < y q\n\ndef Independent (x y : V → D) (s : Finset V) : Prop :=\n  ∀ p ∈ s, ∀ q ∈ s, ¬ Cover x y p q\n\ndef Isolated (π : Equiv.Perm (Fin n)) (p q : Fin n) : Prop :=\n  p ≠ q ∧ ∃ a b c d : ℝ, ∀ i : Fin n,\n    ((i.val : ℝ) ∈ Set.Icc a b ∧ ((π i).val : ℝ) ∈ Set.Icc c d) ↔ i = p ∨ i = q\n\ndef Proper {r : ℕ} (π : Equiv.Perm (Fin n)) (f : Fin n → Fin r) : Prop :=\n  ∀ p q, Isolated π p q → f p ≠ f q\n\nend Lax191628.Geometry\n",
+      "statements": []
+    },
+    {
+      "id": "Lax191628.LowerBound",
+      "path": "concepts/Lax191628/LowerBound.lean",
+      "title": "Chromatic lower bound for rectangle Delaunay graphs",
+      "type": "theorem",
+      "description": "For some absolute $c>0$ and all sufficiently large $n$, there is a\npermutation of $n$ elements whose increasing cover graph has independence\nnumber at most $n\\exp(-c\\log n/\\log\\log n)$. The same permutation gives an\n$n$-point set whose rectangle Delaunay graph requires at least\n$\\exp(c\\log n/\\log\\log n)$ colours.",
+      "imports": [
+        "Lax191628.Geometry"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax191628.Geometry\n\n/-!\n---\ntitle: Chromatic lower bound for rectangle Delaunay graphs\ntype: theorem\n---\nFor some absolute $c>0$ and all sufficiently large $n$, there is a\npermutation of $n$ elements whose increasing cover graph has independence\nnumber at most $n\\exp(-c\\log n/\\log\\log n)$. The same permutation gives an\n$n$-point set whose rectangle Delaunay graph requires at least\n$\\exp(c\\log n/\\log\\log n)$ colours.\n-/\n\nnamespace Lax191628.LowerBound\nopen Geometry Real\n\ndef Holds : Prop :=\n  ∃ c : ℝ, 0 < c ∧ ∃ n₀ : ℕ, ∀ n : ℕ, n₀ ≤ n →\n    ∃ π : Equiv.Perm (Fin n),\n      (∀ s : Finset (Fin n), Independent id π s →\n        (s.card : ℝ) ≤ n * exp (-(c * log n / log (log n)))) ∧\n      (∀ (r : ℕ) (f : Fin n → Fin r), Proper π f →\n        exp (c * log n / log (log n)) ≤ (r : ℝ))\n\naxiom lowerBound : Holds\n\nend Lax191628.LowerBound\n",
+      "statements": [
+        {
+          "id": "Lax191628.LowerBound.lowerBound",
+          "signature": "lowerBound : Lax191628.LowerBound.Holds",
+          "startLine": 26,
+          "endLine": 26
+        }
+      ]
+    },
+    {
+      "id": "Lax191628.Scale",
+      "path": "concepts/Lax191628/Scale.lean",
+      "title": "Small independent sets at dyadic scales",
+      "type": "theorem",
+      "description": "At scale $k=2^j$ there is a nonempty partial permutation with at most\n$N_k=2^{k+512kj}100^{2(k-1)}$ points. Every independent set of its increasing cover\ngraph occupies at most $\\exp(-0.178k)$ of the points. The ambient coordinate\norder is arbitrary since ranking preserves all comparisons.",
+      "imports": [
+        "Lax191628.Geometry"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax191628.Geometry\n\n/-!\n---\ntitle: Small independent sets at dyadic scales\ntype: theorem\n---\nAt scale $k=2^j$ there is a nonempty partial permutation with at most\n$N_k=2^{k+512kj}100^{2(k-1)}$ points. Every independent set of its increasing cover\ngraph occupies at most $\\exp(-0.178k)$ of the points. The ambient coordinate\norder is arbitrary since ranking preserves all comparisons.\n-/\n\nnamespace Lax191628.Scale\nopen Geometry\n\n/-- Natural logarithm of the side length at k = 2^j. -/\nnoncomputable def logSide (j : ℕ) :=\n  ((2:ℝ)^j + 512 * (2:ℝ)^j * j) * Real.log 2 + 2 * (2^j - (1:ℝ)) * Real.log 100\n\ndef Witness (j : ℕ) : Prop :=\n  ∃ (V D : Type) (_ : Fintype V) (_ : LinearOrder D) (x y : V → D),\n    Function.Injective x ∧ Function.Injective y ∧\n    0 < Fintype.card V ∧\n    (Fintype.card V : ℝ) ≤ Real.exp (logSide j) ∧\n    ∀ s : Finset V, Independent x y s →\n      (s.card : ℝ) ≤ Fintype.card V * Real.exp (-(178 / 1000) * (2 : ℝ)^j)\n\naxiom construction : ∀ j : ℕ, Witness j\n\nend Lax191628.Scale\n",
+      "statements": [
+        {
+          "id": "Lax191628.Scale.construction",
+          "signature": "construction : ∀ (j : Nat), Lax191628.Scale.Witness j",
+          "startLine": 29,
+          "endLine": 29
+        }
+      ]
+    }
+  ],
+  "proofs": [
+    {
+      "id": "Lax191628Proofs.chromatic",
+      "path": "proofs/Lax191628Proofs/Chromatic.lean",
+      "conclusion": "Lax191628.Chromatic.chromatic",
+      "assumptions": [
+        "Lax191628.LowerBound.lowerBound"
+      ],
+      "description": "Every graph colouring separates each pair isolated by a rectangle.\nApply the bound on proper colourings and round up to the nearest integer."
+    },
+    {
+      "id": "Lax191628Proofs.construction",
+      "path": "proofs/Lax191628Proofs/Extraction.lean",
+      "conclusion": "Lax191628.Scale.construction",
+      "assumptions": [],
+      "description": "Start with the two permutations on two points. Expand each point to a shifted\ndecreasing chain, then intersect independent families of rows and columns.\nThe code count controls the cost of choosing the opposite side adaptively.\nAn exponential moment estimate bounds the score after sampling. Taking\nconstant weights then gives an outcome with the required independence ratio."
+    },
+    {
+      "id": "Lax191628Proofs.lowerBound",
+      "path": "proofs/Lax191628Proofs/Extraction.lean",
+      "conclusion": "Lax191628.LowerBound.lowerBound",
+      "assumptions": [
+        "Lax191628.Scale.construction"
+      ],
+      "description": "Choose a dyadic scale using the size estimate. Take ordered copies, retain\nexactly $n$ points, and rank their coordinates. Every colour class avoids\nincreasing covers since each cover is isolated by its closed bounding box."
+    }
+  ],
+  "capture": {
+    "formatVersion": 1,
+    "digest": "5e178efbd025b88b549bbd9446ab5e05fec71c9186faf9c311a655937a85eb6c",
+    "sourceCommit": "dc79911c3a029dcaa1110f60cb1c83cef67f066a",
+    "leanToolchain": "leanprover/lean4:v4.33.0",
+    "mathlibCommit": "db584cd6d46c92f209a44c0f1c829460d327499d",
+    "files": [
+      {
+        "path": "concepts/ir/Lax191628/Chromatic.c",
+        "bytes": 2596,
+        "sha256": "b61aae91766925113cfed7878d0427bdd512c7992182d07c97f8147a03ddc0aa"
+      },
+      {
+        "path": "concepts/ir/Lax191628/Chromatic.c.hash",
+        "bytes": 16,
+        "sha256": "6cd6c088951bafee60519556d89ed427f39da224e964777719be05c91734c9e3"
+      },
+      {
+        "path": "concepts/ir/Lax191628/Geometry.c",
+        "bytes": 1391,
+        "sha256": "638a584153e0b57127c1b8a2d8fc5f92668bd43be92eafe000dc95ef2c5a5cd6"
+      },
+      {
+        "path": "concepts/ir/Lax191628/Geometry.c.hash",
+        "bytes": 16,
+        "sha256": "b7b5a8ee31e6117f0e2d0fe95b5224edf137d60d7285083c803c1ec5cce825fd"
+      },
+      {
+        "path": "concepts/ir/Lax191628/LowerBound.c",
+        "bytes": 1324,
+        "sha256": "69551df2d66c846626be4bcf8b5db1bb7371341e34abc08b285e21b947db8636"
+      },
+      {
+        "path": "concepts/ir/Lax191628/LowerBound.c.hash",
+        "bytes": 16,
+        "sha256": "80f6669e9b83d7e57026027468c04e2c38c77d3e8c8aec5613b25de6a2db48bc"
+      },
+      {
+        "path": "concepts/ir/Lax191628/Scale.c",
+        "bytes": 1314,
+        "sha256": "f3e0531edbad24448bb8ddf2339b4ea1bf35f6570356dfed631cb0a8d7bf031e"
+      },
+      {
+        "path": "concepts/ir/Lax191628/Scale.c.hash",
+        "bytes": 16,
+        "sha256": "70cb162a8614a58018e1b549e9af8f1eddb380500e903ae515c8e467f5f846eb"
+      },
+      {
+        "path": "concepts/ir/Lax191628.c",
+        "bytes": 1977,
+        "sha256": "3c13e1c78188439240ab0c709219b4340534477a7cb94daf1391c1965f50dbad"
+      },
+      {
+        "path": "concepts/ir/Lax191628.c.hash",
+        "bytes": 16,
+        "sha256": "4ea20b60f2e079b279ded4779906092f0df26e00811d30f2841f14593abe7154"
+      },
+      {
+        "path": "concepts/lib/Lax191628/Chromatic.ilean",
+        "bytes": 3647,
+        "sha256": "6a7af5af1471bde11bd60f5f0e9f7ea8ca5415cb48d7fd0490aa21f031e40645"
+      },
+      {
+        "path": "concepts/lib/Lax191628/Chromatic.ilean.hash",
+        "bytes": 16,
+        "sha256": "4a6378e24d5801378e01f270ea851c592fa46f1eae69c72de849df59357684fe"
+      },
+      {
+        "path": "concepts/lib/Lax191628/Chromatic.olean",
+        "bytes": 47552,
+        "sha256": "ca52776c311ae75482f5fd213b6edd7510b905835fbc818194e51988ae849dc7"
+      },
+      {
+        "path": "concepts/lib/Lax191628/Chromatic.olean.hash",
+        "bytes": 16,
+        "sha256": "855f6ea456dabbc6f42996a622ff46a90a1ba9fa8db013910e732c3e2334e529"
+      },
+      {
+        "path": "concepts/lib/Lax191628/Chromatic.trace",
+        "bytes": 2499,
+        "sha256": "2d0ccc0e58afccd0809953753e4a166dd8afd854ef10a2a67f0e35a4708fff50"
+      },
+      {
+        "path": "concepts/lib/Lax191628/Geometry.ilean",
+        "bytes": 2381,
+        "sha256": "54a54f60596a417ce9f25a03e043a8ef311c33b4834b12beb2f5e02aaf9dd373"
+      },
+      {
+        "path": "concepts/lib/Lax191628/Geometry.ilean.hash",
+        "bytes": 16,
+        "sha256": "cab084ab44c255f32684fb545564782ba904a43d8176aa2d8453ff4d7dd6d084"
+      },
+      {
+        "path": "concepts/lib/Lax191628/Geometry.olean",
+        "bytes": 22600,
+        "sha256": "0113c1d189d8a66ff5b61c2ea00c49630658058ac5d2033f8719443416c21013"
+      },
+      {
+        "path": "concepts/lib/Lax191628/Geometry.olean.hash",
+        "bytes": 16,
+        "sha256": "b1ef3310498b41b2b2bb3e1408b1a067510d204c522543f271bac8105ab44094"
+      },
+      {
+        "path": "concepts/lib/Lax191628/Geometry.trace",
+        "bytes": 2146,
+        "sha256": "3a0229a54cb1f39da897baa8ccd76bb7f85d9b8d0e0e9ff882f2776d8e50fc3e"
+      },
+      {
+        "path": "concepts/lib/Lax191628/LowerBound.ilean",
+        "bytes": 2664,
+        "sha256": "f8b92f2ebc8efef3f090bda4af62a2ddac39c1e1dfaaf41703b91ed9f7de8904"
+      },
+      {
+        "path": "concepts/lib/Lax191628/LowerBound.ilean.hash",
+        "bytes": 16,
+        "sha256": "fc5d625f0e8e6fadbbf5b8ca53f338adc498722079751fb22043a1ad78b42e98"
+      },
+      {
+        "path": "concepts/lib/Lax191628/LowerBound.olean",
+        "bytes": 16128,
+        "sha256": "e09e8674a6d13ed63ec37ab6f5da2f368d3c7b37dbc397331d9d534be7f61ac1"
+      },
+      {
+        "path": "concepts/lib/Lax191628/LowerBound.olean.hash",
+        "bytes": 16,
+        "sha256": "bf786cd8e8197d5b6fc0696e0b624acd1024906a88e340b2263879c14e5d4cce"
+      },
+      {
+        "path": "concepts/lib/Lax191628/LowerBound.trace",
+        "bytes": 2096,
+        "sha256": "b32761273ee306c59e952b51c633b1e9e10db384d4f5de616f047c5f95fff604"
+      },
+      {
+        "path": "concepts/lib/Lax191628/Scale.ilean",
+        "bytes": 2766,
+        "sha256": "2dd64872708db9693f8b172f8a5dd7b56bdaf589db11a5d2da0727b6f1a75dc9"
+      },
+      {
+        "path": "concepts/lib/Lax191628/Scale.ilean.hash",
+        "bytes": 16,
+        "sha256": "ee80798df2d967cadb56827b0c5bc3f4e48533bbe0a67bb776696230f0264ba4"
+      },
+      {
+        "path": "concepts/lib/Lax191628/Scale.olean",
+        "bytes": 24192,
+        "sha256": "6a887ab71fd57f4b49cb30935b2df9c63e856c0abee3d5fee21dfe798026b253"
+      },
+      {
+        "path": "concepts/lib/Lax191628/Scale.olean.hash",
+        "bytes": 16,
+        "sha256": "d042e6714dcc8c0799fefd2d1646a93b0f79b7f3715bf3d473fd51c3209d0934"
+      },
+      {
+        "path": "concepts/lib/Lax191628/Scale.trace",
+        "bytes": 2061,
+        "sha256": "df419ab6ac54a744c80ede10f74035212abd4cf83363c5b1baa1841d0e8b52ae"
+      },
+      {
+        "path": "concepts/lib/Lax191628.ilean",
+        "bytes": 243,
+        "sha256": "22f47ec751f61e4e1b328917810195db7f6bd97418db065f2fc420f5627f0662"
+      },
+      {
+        "path": "concepts/lib/Lax191628.ilean.hash",
+        "bytes": 16,
+        "sha256": "7d3b1b1ab964f26a6a98ab80bb0b26475abf4f0a2e7d07f3bfc06984c919d169"
+      },
+      {
+        "path": "concepts/lib/Lax191628.olean",
+        "bytes": 1856,
+        "sha256": "91fe72be512d2c55ee40f66709a1034057d36769d27ac562219c3d9838e2bc26"
+      },
+      {
+        "path": "concepts/lib/Lax191628.olean.hash",
+        "bytes": 16,
+        "sha256": "7d35967ff9bd4b8d9fb4bb940e85bcc23d5dff0d8545ee652d33b621cdb4e326"
+      },
+      {
+        "path": "concepts/lib/Lax191628.trace",
+        "bytes": 2445,
+        "sha256": "8bd805b7f239a47072d59785335605ae442f3112425e712d85afd72565077d8c"
+      },
+      {
+        "path": "concepts/package/lake-manifest.json",
+        "bytes": 3157,
+        "sha256": "41f5f01aa1417f81a350aa06374d13366a6e475d9d6be2017112464f6bb27727"
+      },
+      {
+        "path": "concepts/package/lakefile.toml",
+        "bytes": 255,
+        "sha256": "5e360168baa4752d4cda3f3da42367e702c3a841dc4ab988e5e4534446235a1f"
+      },
+      {
+        "path": "concepts/package/Lax191628/Chromatic.lean",
+        "bytes": 1050,
+        "sha256": "b35912761367e16a710a66e2a76657622aa7a098f9a4f3cc7469b56ba28e3665"
+      },
+      {
+        "path": "concepts/package/Lax191628/Geometry.lean",
+        "bytes": 1189,
+        "sha256": "4bb5c744a9c2a4ec34369ad9742464aea8dea12b1ffeb08b65b39f94eaac3e9f"
+      },
+      {
+        "path": "concepts/package/Lax191628/LowerBound.lean",
+        "bytes": 893,
+        "sha256": "c06fc766ea869f8e55736967edba3f4fb326980e23e5fd41a2cb359d6b276388"
+      },
+      {
+        "path": "concepts/package/Lax191628/Scale.lean",
+        "bytes": 1050,
+        "sha256": "c38c74dfd0251933cbf5104a21e9b5a82f954135ffb2b3e0d7c5170d6fe1f0e6"
+      },
+      {
+        "path": "concepts/package/Lax191628.lean",
+        "bytes": 104,
+        "sha256": "829c736c0e588904794da2f2747a5e8178afc924f7abbf9173bc8ff48f4606d7"
+      },
+      {
+        "path": "concepts/package/lean-toolchain",
+        "bytes": 25,
+        "sha256": "302cd63c54178885b89e669f33b38f12f4dd7ae7e5cac537b3203e3768d8fb2b"
+      },
+      {
+        "path": "paper/main.tex",
+        "bytes": 75816,
+        "sha256": "0f53be07be660096945582f07f163968edcac06ffc5d0fe4ccb9665813b41c1b"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Adaptivity.c",
+        "bytes": 1381,
+        "sha256": "bc01d6fb63f29a28ed10973e753e0b586351422b1e449ad4ca0cf092e1b3f7cc"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Adaptivity.c.hash",
+        "bytes": 16,
+        "sha256": "6407b8cfe08f2dde3c41e98b5d88d05c8f476e99a0e5d98cdba81ac1764657c6"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Asymptotic.c",
+        "bytes": 1608,
+        "sha256": "0793b5f04df2e0d837a5bba7a613a8ef9872b80524200d2d3cfc642c7f329857"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Asymptotic.c.hash",
+        "bytes": 16,
+        "sha256": "b509635f24f2a921fac5ecbc80fcd8fc7395e7d72078f7479644a98ac40f71ec"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Base.c",
+        "bytes": 6200,
+        "sha256": "1e70f27122c2593244fb13f3333369d50f441b82e0c09d32364077e893636fcf"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Base.c.hash",
+        "bytes": 16,
+        "sha256": "d038cd15a24c8bf9248f85abbe346e58065c9d7fd05c4963eb85184a5a6a023c"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Chromatic.c",
+        "bytes": 1574,
+        "sha256": "575c3b283196d53188e898bda41dd3c0d0b4ae0994e45545dc02513669391ed8"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Chromatic.c.hash",
+        "bytes": 16,
+        "sha256": "fcb37010f9d7bd38636770379a5b77eb266ab3ec7789a472b43b02f301295103"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Comparison.c",
+        "bytes": 14890,
+        "sha256": "d204ef71ef70605f8aef0a620b53f48f752af9e8a610b545e0d9bdc69155357c"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Comparison.c.hash",
+        "bytes": 16,
+        "sha256": "0bcf2be6b6c5004e2ec8a5b8806b4ff7219df98fbe76247f1419cf049f0cb8b6"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Composition.c",
+        "bytes": 17796,
+        "sha256": "2d308165c26734b6fd13d08e75e117a5c7156239e773aa3c94c365dfe26956bb"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Composition.c.hash",
+        "bytes": 16,
+        "sha256": "41ec0336a2c84699c50d7a2895d3ff26c90dfd65fe77eca3800bb1744a63c154"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Density.c",
+        "bytes": 2314,
+        "sha256": "def3309f92f1f9b1e2bd033989913e71b1b510a2c14347a3aa3fbf4c33b78c57"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Density.c.hash",
+        "bytes": 16,
+        "sha256": "b463c17629a4380b0da4e82173f2b55d148c2faa45396f7f6418d07971a753d9"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Extraction.c",
+        "bytes": 1360,
+        "sha256": "4ee32bbacc3f1ddc9c0ec4579793bc2778d59877768a38b299e3351786eb7a3d"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Extraction.c.hash",
+        "bytes": 16,
+        "sha256": "f3dcfb7d98b74d496fbc33f76c0ddda07c923c5091e921e1f8677e8cd5dcc631"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Iteration.c",
+        "bytes": 1376,
+        "sha256": "770ccf3a4ecd5c5598dd17bf74a62771ddcde1b5f3eb1664d723d7cb52edf28f"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Iteration.c.hash",
+        "bytes": 16,
+        "sha256": "61ae67793bb23e229c8ee29f19e3153086f437a409efe952503cfb4637982420"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Model.c",
+        "bytes": 9982,
+        "sha256": "66db78f8d722cf05a30144c39d73b4695ff01d75211545c54b7daf2d8b843052"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Model.c.hash",
+        "bytes": 16,
+        "sha256": "54ddb4faa5f6adf9ba886c8e054f4e0e8826a3529ef60a9dfdabc1e0a18ab37d"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Noise.c",
+        "bytes": 1371,
+        "sha256": "30fbff772f2347f524836a7d83795b773b08a1078caa95555f462b86fa0d15c1"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Noise.c.hash",
+        "bytes": 16,
+        "sha256": "ed3bbeb292fe79a9c27b511394d57af38f0f1c5b8ee170e6cf319ed87d3ecf72"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Padding.c",
+        "bytes": 2493,
+        "sha256": "514e8401df2b7518cf38e4874c1f3d89d81f291db1839827f551f65fd08fd17e"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Padding.c.hash",
+        "bytes": 16,
+        "sha256": "addc1bdc2a760b45b791f8fd21f25fba86d496bf139cfb01d208336bb5df62ac"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Parameters.c",
+        "bytes": 5349,
+        "sha256": "7492bf3b3f1aff803e72b4fcf0b668801453c63725ea5c25d0ff76c51fd64215"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Parameters.c.hash",
+        "bytes": 16,
+        "sha256": "d869488dcff47b3e25367f4ada5b3031784f82802fa0eb40bca4726667a37e32"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Population.c",
+        "bytes": 10924,
+        "sha256": "e7fc534c7546d0108e4222d60b36c2c6d0f8ca0ade890beb7283c325a6f141c3"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Population.c.hash",
+        "bytes": 16,
+        "sha256": "38167335156a4c56e0dac71576b93f4da2c054f4c2bd0968a5b9355ea200700c"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Probability.c",
+        "bytes": 2410,
+        "sha256": "8fd1dda06afcfe8a9fef24243e21e86d09ebe1452a2b2126d4de537dbffa8692"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Probability.c.hash",
+        "bytes": 16,
+        "sha256": "dfbe11935bec2c473ff272935c6e30d6a96b3d3e67984eef3c781d98c2af1dd2"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Rule.c",
+        "bytes": 11473,
+        "sha256": "edbcf35630b4c0f65fca60c2be8a4e0d12fedb576dcb2a32e7a7adba0bc7d2aa"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Rule.c.hash",
+        "bytes": 16,
+        "sha256": "f0ca4ad6e7801469a8c59b64aa2828caab26b4de46a1a0d49a3083b56f1aa245"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Truncation.c",
+        "bytes": 1630,
+        "sha256": "bd3b558f7a5a0b61fb436e72dbb2949a2fceb4f668b422f7e94e5707c1d52795"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs/Truncation.c.hash",
+        "bytes": 16,
+        "sha256": "4d407e3f56468fc3c706f0efcafbf4d0462d54b673d3601939477640ea30f66d"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs.c",
+        "bytes": 5448,
+        "sha256": "a97b5436d657b4736561adde2f62b4b9574f251ca28d86bbbd2e128a43d28de6"
+      },
+      {
+        "path": "proofs/ir/Lax191628Proofs.c.hash",
+        "bytes": 16,
+        "sha256": "25821817cdd3745aa7f42d39640eef6c4fdbf78c08cf9915c91e0991eca8b157"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Adaptivity.ilean",
+        "bytes": 9345,
+        "sha256": "a9ff8e17446e11d9516c700f0ae794619bcabccd9d360d3d7801d48ee896b21c"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Adaptivity.ilean.hash",
+        "bytes": 16,
+        "sha256": "52f9fbafc55fc5527ecd69736e18d00b6043d20a665ab1bef9a09d1713a2503a"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Adaptivity.olean",
+        "bytes": 131744,
+        "sha256": "40c03b81b67ee7454412c1db6a7706dc5cec41b4358af404fedf524557e8f9c2"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Adaptivity.olean.hash",
+        "bytes": 16,
+        "sha256": "677096f9cb2fcff7701d7e63cc9c585a0662279d846131f6005a36206502cfd0"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Adaptivity.trace",
+        "bytes": 2211,
+        "sha256": "22a0434ffb3feebcc2f96298dec7499abce98ef8007e783e5525d556bd19f2dd"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Asymptotic.ilean",
+        "bytes": 13183,
+        "sha256": "0431d0a358fd4753853d2ce28e601bd685d880dff82474d99d38debfbbb85f89"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Asymptotic.ilean.hash",
+        "bytes": 16,
+        "sha256": "ca09135637dbbf0bacacc799ac8500b863e22643188349b48e0e3c350d107f21"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Asymptotic.olean",
+        "bytes": 659928,
+        "sha256": "4df315ef560c2d7ae39a1798d5004e84fa64dcda69331e13d7a8fe6b6ac2f111"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Asymptotic.olean.hash",
+        "bytes": 16,
+        "sha256": "9f4e8043352bc46f71b4b4c76160da443e7a919678670446a0a20bab285d6b2f"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Asymptotic.trace",
+        "bytes": 2364,
+        "sha256": "758463baebff88922226a4f4c50bc86922e76de393d7d43eda3a534c1764815f"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Base.ilean",
+        "bytes": 14746,
+        "sha256": "2492c75dec5baaef9e61be85990369e8bc00de7c9c9a993bc5961a8c91abc946"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Base.ilean.hash",
+        "bytes": 16,
+        "sha256": "c1014c5b2fd95942e042d53ccc4523923ddaa2bc42d6a00eea7b6051f80a58ec"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Base.olean",
+        "bytes": 905632,
+        "sha256": "99c00da0190c9bb8555f205cfd48e28cf4735596e69e9f0cc248c550789a0352"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Base.olean.hash",
+        "bytes": 16,
+        "sha256": "e7ee94e8b5ae17f66aa73ee6e36a3983e6ac73d7e6df4f31ba97d94de697475f"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Base.trace",
+        "bytes": 2148,
+        "sha256": "af46daef58ef774178b4def7cd44cee4939b525aa1fa405e57d91e3f200bfd1a"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Chromatic.ilean",
+        "bytes": 1752,
+        "sha256": "9ec817f4244fd54a3b8c994d8fa5a1bc53aa0db320d6ddfc8b936d6de5511299"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Chromatic.ilean.hash",
+        "bytes": 16,
+        "sha256": "496c2822cf1d5ea9f492b0708f3dedf232d3993ca8fe009fc61200695121a71d"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Chromatic.olean",
+        "bytes": 36656,
+        "sha256": "8f6e5368927bb436ac4b261d9248ec05095527de34d3e6f26822a43a43c625c2"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Chromatic.olean.hash",
+        "bytes": 16,
+        "sha256": "65c60af5b91ed696b3177ad8cafc1f2332f9f6b986c7f9ead9074dd66a21dd1e"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Chromatic.trace",
+        "bytes": 2327,
+        "sha256": "875c0ffe36d7b332d09b5bc195fa98517ed670260eddd1048643cc63dfa3ba31"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Comparison.ilean",
+        "bytes": 29276,
+        "sha256": "295fde62cdc281903ccf41d44f6615f821fe15220d8ad24ba7c4a5a8fa6bad53"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Comparison.ilean.hash",
+        "bytes": 16,
+        "sha256": "4ff24694e604b7ef1dece569893b14a7193fdd2d6589d2d98e9933497125e486"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Comparison.olean",
+        "bytes": 680928,
+        "sha256": "c048693b8c62b0c5a0426e19024eea358af4048e2101701f5b99172e7f010d42"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Comparison.olean.hash",
+        "bytes": 16,
+        "sha256": "4c60f38be8dff0a13118587bef6c6068916a3e0e319aad3d330de966499a4ed7"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Comparison.trace",
+        "bytes": 2209,
+        "sha256": "6c953675a5cf82e7b3daf484af9fdfe183dc72473838557f44d951cb8ca598ed"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Composition.ilean",
+        "bytes": 20998,
+        "sha256": "4875b3085a7eb2de58427c45a7f684dc74bcbd67c805456146fb97daec08eda8"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Composition.ilean.hash",
+        "bytes": 16,
+        "sha256": "a7c7bc496f2b8d98473b7a2f34aa07aca8e920b04a6d9ac589976fea910c6789"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Composition.olean",
+        "bytes": 680752,
+        "sha256": "03baa469f3239bba675aa6bf09c88eb58bde8fa5d623062ecff79b1ab60b7b49"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Composition.olean.hash",
+        "bytes": 16,
+        "sha256": "d7c3329680ef7ca9330732c49279aaf14979479b4336021119e3f70d9785a56b"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Composition.trace",
+        "bytes": 2199,
+        "sha256": "2098a85caec8f591c3b762639bf5dd3a5952a9562357ff97e05f3a0a9df7e62d"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Density.ilean",
+        "bytes": 18892,
+        "sha256": "cc1e1596b800a9fd51d222e102538cf7e6cdbc810d449a06f3b385c26b17a576"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Density.ilean.hash",
+        "bytes": 16,
+        "sha256": "25426178d26987a2e82bdce61bb951a0eefd4526142f34c052bb679f3a3c23ee"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Density.olean",
+        "bytes": 710288,
+        "sha256": "932dc8f4e2a77c3ea806d5698b82c35c2d0946127647f292d92eaebb943af4c6"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Density.olean.hash",
+        "bytes": 16,
+        "sha256": "887bbc46cb996daeb4d2c7a12d0776244bbc74fba2ccb4e809ffaf4cec604ecc"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Density.trace",
+        "bytes": 2171,
+        "sha256": "88a4ebcb757de2368b4568ee47246b3bfe7be33e46b29e7a7baeab2a94643ca8"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Extraction.ilean",
+        "bytes": 20491,
+        "sha256": "a7b71edd29878e94ad16e64e7b2dc6e3c9bcdf022c1b831d5a53e8be5403aae0"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Extraction.ilean.hash",
+        "bytes": 16,
+        "sha256": "d2017ceeda10da406eb6b85e263bef83de99731e4c9da18a1c48eaf79978352e"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Extraction.olean",
+        "bytes": 472656,
+        "sha256": "03281965d003598beea8cd8f1a8b7119cf7f63bc3ac4b762bd09dd3bd2271bbb"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Extraction.olean.hash",
+        "bytes": 16,
+        "sha256": "9eb8bd2ff8b956a66ba42aef0899df29a26f174307b62988a74ca03072d4a87a"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Extraction.trace",
+        "bytes": 2190,
+        "sha256": "077eb8d7d60cef34c294d4c436bf95fd1f3e73370ac5e11ea2cd1f09dc72a148"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Iteration.ilean",
+        "bytes": 21260,
+        "sha256": "3f1f8b0fda35604b0ae47197b06c951f147fca95f1cb32bb7e8b5d4e97952f2b"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Iteration.ilean.hash",
+        "bytes": 16,
+        "sha256": "b2d3a275729a8e6bcf77c002b6d09e9a5f7b8241c3ae1a204dd8759a245a037a"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Iteration.olean",
+        "bytes": 666520,
+        "sha256": "2349e964da352e0b64a429d5f19aa07423510baa5d95c073b4627181b0dde5be"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Iteration.olean.hash",
+        "bytes": 16,
+        "sha256": "e5655f4052b36c0fcf2112016be2aa2efa6f08987ced00786ba9ffe2d751a7b0"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Iteration.trace",
+        "bytes": 2202,
+        "sha256": "28d19908236f76e367f2d6f9d1ebcbf51268c06322758f9852d90daad2d14cf7"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Model.ilean",
+        "bytes": 11899,
+        "sha256": "cf682f6509cdc6b5496ee87df5c1eac7180cf0d7e49bec876500d5706cb987c0"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Model.ilean.hash",
+        "bytes": 16,
+        "sha256": "5cb3a448896f401fcd60075023580ebdbbbff65f85dc6614eb45e2ea55bc2e84"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Model.olean",
+        "bytes": 202736,
+        "sha256": "32e15641e878b415643888588122166584603637de94716eb7760c5c5fb7874b"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Model.olean.hash",
+        "bytes": 16,
+        "sha256": "c9f7aaed4fd8dd83670a1a837b286718729544ce26d725cfa8af930802dd04ca"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Model.trace",
+        "bytes": 2625,
+        "sha256": "21fee1eb0579816017e1b16fdab61201e9b59db46b2580a9e8bf96b9d88bbbe5"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Noise.ilean",
+        "bytes": 19828,
+        "sha256": "4738218c56da1aba930a184429e3aa946db724e42ba85ff5d6947af564e5620a"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Noise.ilean.hash",
+        "bytes": 16,
+        "sha256": "ac6552274e31a76af3d7192f4c6e76935ff495f2aa6aad5ebafb32092e8bfa6d"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Noise.olean",
+        "bytes": 469496,
+        "sha256": "6e9c4e60d68a245c22f22527b540fe3ade793970a40e53061315cb89b3ec1705"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Noise.olean.hash",
+        "bytes": 16,
+        "sha256": "ce2ba1d2cace855385371555bc736d4c5e0e4f160752fa5c5884c6807c0cfe37"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Noise.trace",
+        "bytes": 2176,
+        "sha256": "e06ce7d0c57737543f3e0f5e1f540214ff523510af0d52e2f1c3e863eadfc144"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Padding.ilean",
+        "bytes": 19633,
+        "sha256": "2355c3ff21308881181938b0450c9aad4a2e0fc33168c4057a3c06f07fa175a2"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Padding.ilean.hash",
+        "bytes": 16,
+        "sha256": "626601fe4bbddcaba4331913e0ec81db7a1fb54fc8365903d0d54c978c48e878"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Padding.olean",
+        "bytes": 418960,
+        "sha256": "7723a74615597699c234a9d07f468986b2114908bf07415aa7c6c7a4c0ca86a9"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Padding.olean.hash",
+        "bytes": 16,
+        "sha256": "738f460d2d960ff4d0ee90a1239436416173395eb101f3cbd242636f51302186"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Padding.trace",
+        "bytes": 2921,
+        "sha256": "ba0f9b935df57c995882ea3d15018dc87b28725dff0eea2dd808ac3f3fce85b5"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Parameters.ilean",
+        "bytes": 12133,
+        "sha256": "c25c0fc5f8f532bdaaadc37d1abd8149d1fa01238723f120c0409dce8c9b93ae"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Parameters.ilean.hash",
+        "bytes": 16,
+        "sha256": "b551c478b17ebde681d49fd72dfd922697b8e55e623f8aea66b6245fbcff7a18"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Parameters.olean",
+        "bytes": 737048,
+        "sha256": "5754921d1422a3ff055b536fde6bb178f19f9f7637510e125ea011397bb9950f"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Parameters.olean.hash",
+        "bytes": 16,
+        "sha256": "4d0d405e61948988a65d7f1f82b624f25b663b5ef8db678ffd3d8c860bb42bb9"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Parameters.trace",
+        "bytes": 2374,
+        "sha256": "33c0055bf6f56a7d61198d65f479c15e444f2c86732d4b203ad85ab1f628f54e"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Population.ilean",
+        "bytes": 15518,
+        "sha256": "50c53fdff77484a94f5fcb1bd329ccb2ec263b43f8f311f48ab4218445f30378"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Population.ilean.hash",
+        "bytes": 16,
+        "sha256": "7e92158103c0610879668906e9d2cdbf9ac026e3ca4d178e21f2da6c2eaf64c0"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Population.olean",
+        "bytes": 445688,
+        "sha256": "833b7a7ebb68e9debbdd8496040361382e8ddf49ccd588296498c1751ca3917b"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Population.olean.hash",
+        "bytes": 16,
+        "sha256": "758a4a86b28bd5729fb41c6d77d212a199e9cb9fc9de7c58c1919e76dd9b7a9f"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Population.trace",
+        "bytes": 2192,
+        "sha256": "e7e5474ec265ba978b402166c09b1583da16eed419d530c68626f3a8a0ea88eb"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Probability.ilean",
+        "bytes": 22869,
+        "sha256": "0f83467e5a7333fe0c2d5a8a6a8d6c687a7e771cf9f166b0d9e1b6a812a2693e"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Probability.ilean.hash",
+        "bytes": 16,
+        "sha256": "d75dedf8bf0ae0e0bd94f1be1684e4633b3fdc0d6bb7a121c1282cd01647d70c"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Probability.olean",
+        "bytes": 624128,
+        "sha256": "ce60ac676099e9d17558b661c9facc46e735a112fee0411cfe64410d5184ee5c"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Probability.olean.hash",
+        "bytes": 16,
+        "sha256": "452b0a0c6fdd6ebf344a6d7ccca8764d1d909ebcfbdcd354721ea48c0191060d"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Probability.trace",
+        "bytes": 2927,
+        "sha256": "f66a818159ba4536b6dc5d3dbe86c54c6f79d455c6e91772545024aa46491b9b"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Rule.ilean",
+        "bytes": 14450,
+        "sha256": "93fd98eeb7bb7fe5173af9f90cac909313c1521fa347a1a389713dc1c96f9ddd"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Rule.ilean.hash",
+        "bytes": 16,
+        "sha256": "75750d8bc18b674b88f872c1b349fcbb0573d386f94330dc712652b87f1b83bd"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Rule.olean",
+        "bytes": 289368,
+        "sha256": "cb6c2c5d406cd932afacd5a273df9a9e0344703d27cd66e6da05ff6812805364"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Rule.olean.hash",
+        "bytes": 16,
+        "sha256": "8f9b77264ca07bea3185af496606f0ffd73fec74362998ab51022aeda90defa5"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Rule.trace",
+        "bytes": 2165,
+        "sha256": "2fd14ec7bfcd659de144d10c022646b49e19b3666a519f49bc0608fe97b62001"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Truncation.ilean",
+        "bytes": 16807,
+        "sha256": "adc7c6151ec989481d37f0b6f4997b01284e28604c2647eae7dcba73d6174281"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Truncation.ilean.hash",
+        "bytes": 16,
+        "sha256": "6489776a012a83a636b625535bc56118195b366e7c85c3c65ee8cec7a28775e3"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Truncation.olean",
+        "bytes": 508800,
+        "sha256": "218d7dbbf6a6b6515ca80f253a96f7a25cfee1b36e2483b1c3a5705f4ee40a33"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Truncation.olean.hash",
+        "bytes": 16,
+        "sha256": "4d1915da2c63d00ed3c44daae57420b1aae2cd98ce56e740ada93ffde2d70398"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs/Truncation.trace",
+        "bytes": 2368,
+        "sha256": "8efcf2200a5ef248cbae8e40e0bd78e109ca3deaf78f673cf897fc7231073994"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs.ilean",
+        "bytes": 890,
+        "sha256": "007e557f1b0bbe1280f9ccf38c471d082fcbc8478494987026d608299f39d27b"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs.ilean.hash",
+        "bytes": 16,
+        "sha256": "be59a447b2b558ba759390a396150597013dd5ccd93c707b4a42c71b28a46490"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs.olean",
+        "bytes": 3272,
+        "sha256": "b7755c4b177b72fd1e35591d66d96a94947ba5ba6afaea3332e30d5041c5f9f0"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs.olean.hash",
+        "bytes": 16,
+        "sha256": "5004eb525291cce8adb9451a27afcfa7f6b97234ae61fbb371b942967bb0051f"
+      },
+      {
+        "path": "proofs/lib/Lax191628Proofs.trace",
+        "bytes": 4688,
+        "sha256": "a685e1e5c5534646cd454c4848264ed4b42d5d292fc5be35f6c1288a950a8fba"
+      },
+      {
+        "path": "proofs/package/lake-manifest.json",
+        "bytes": 3347,
+        "sha256": "3385fa83e22277e8ea19c520b94fa35de42438a195d155fe613bac1ebf32e81b"
+      },
+      {
+        "path": "proofs/package/lakefile.toml",
+        "bytes": 326,
+        "sha256": "87009232f0afd98b9cc4c796c83cc9354907076ecfdd7c936e6842454df95a6c"
+      },
+      {
+        "path": "proofs/package/Lax191628Proofs/Adaptivity.lean",
+        "bytes": 4191,
+        "sha256": "72a070d6d3db6684e36b90510d0ca37cfec2b3c17706d78fd6f0f9f61df6b734"
+      },
+      {
+        "path": "proofs/package/Lax191628Proofs/Asymptotic.lean",
+        "bytes": 4399,
+        "sha256": "62b89f60e1f9f130bf1ea3709e061da68483e97304ffb0b196bf0cd10dce8236"
+      },
+      {
+        "path": "proofs/package/Lax191628Proofs/Base.lean",
+        "bytes": 4264,
+        "sha256": "3bffb50f151c3a84ce443b815b13697806750574a94aee98f0dfb9319d13924a"
+      },
+      {
+        "path": "proofs/package/Lax191628Proofs/Chromatic.lean",
+        "bytes": 715,
+        "sha256": "ccbae8a3a52a53e7250e043ee12ecda5b9faf8fe5678bedf9ce10a0a9875f140"
+      },
+      {
+        "path": "proofs/package/Lax191628Proofs/Comparison.lean",
+        "bytes": 8086,
+        "sha256": "233d3db1cdabfb8d5c393063fc6c11b6e9b1991d97350c81eee70028cb2000c8"
+      },
+      {
+        "path": "proofs/package/Lax191628Proofs/Composition.lean",
+        "bytes": 8499,
+        "sha256": "b966b40594f103718aa94b4f32cb0abbfe97f7e253bbbf8463cf182c2e0ba5b3"
+      },
+      {
+        "path": "proofs/package/Lax191628Proofs/Density.lean",
+        "bytes": 4563,
+        "sha256": "b6bbd70269db261e0196b622ce497fdce745ad8907f7a6673a10fd4af250a36c"
+      },
+      {
+        "path": "proofs/package/Lax191628Proofs/Extraction.lean",
+        "bytes": 5878,
+        "sha256": "68c9f661073b995c1bb3256fe6d9b77c818b7a7f5c4f6fca74d4ba0e3be7b33b"
+      },
+      {
+        "path": "proofs/package/Lax191628Proofs/Iteration.lean",
+        "bytes": 6283,
+        "sha256": "0d2f28d249649caadce40675bcbc4509b26377d2bc0644ad239c4cb48ec44917"
+      },
+      {
+        "path": "proofs/package/Lax191628Proofs/Model.lean",
+        "bytes": 4838,
+        "sha256": "369c793701ce019257cd99ccc3fa15900b5e7c1a4d796ffbd2dfe4ba773b38df"
+      },
+      {
+        "path": "proofs/package/Lax191628Proofs/Noise.lean",
+        "bytes": 6287,
+        "sha256": "18bfadd1110207eb6efb5752ac21685be56decdd9bffa6a4615e18c3b32ef36b"
+      },
+      {
+        "path": "proofs/package/Lax191628Proofs/Padding.lean",
+        "bytes": 5602,
+        "sha256": "3bb1d103c7200a7c4ac2f70f45a6716a6d5d052144544361484f2e8fa1e46abf"
+      },
+      {
+        "path": "proofs/package/Lax191628Proofs/Parameters.lean",
+        "bytes": 4368,
+        "sha256": "908fdf9f36241d1fc90ccd9e24836ee5bd8fd27916088248680d34b26bcc1c99"
+      },
+      {
+        "path": "proofs/package/Lax191628Proofs/Population.lean",
+        "bytes": 5002,
+        "sha256": "b946aac5995177f0f1c7ac9c68a51719d60da7a4e4d2fcc48fb582fd91455761"
+      },
+      {
+        "path": "proofs/package/Lax191628Proofs/Probability.lean",
+        "bytes": 9220,
+        "sha256": "682e6284ae21bbc2b96dbd8f2123a19e48b878f968566872dab389944006d7a5"
+      },
+      {
+        "path": "proofs/package/Lax191628Proofs/Rule.lean",
+        "bytes": 3931,
+        "sha256": "f8bdfc5bdbfb1eaf8c8156d8c59e76e5796c399f0bc20e5749b83ee6281f8b9f"
+      },
+      {
+        "path": "proofs/package/Lax191628Proofs/Truncation.lean",
+        "bytes": 5320,
+        "sha256": "29f9ce39ce86d3cb2e6f4f44e1e5e8c4b9beaa271d81f914fdadd9944c17460f"
+      },
+      {
+        "path": "proofs/package/Lax191628Proofs.lean",
+        "bytes": 550,
+        "sha256": "4268a379aac57182f4d01d38a5c9170a94a775ecb609237b84aee9fdb730dec9"
+      },
+      {
+        "path": "proofs/package/lean-toolchain",
+        "bytes": 25,
+        "sha256": "302cd63c54178885b89e669f33b38f12f4dd7ae7e5cac537b3203e3768d8fb2b"
+      }
+    ],
+    "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:5e178efbd025b88b549bbd9446ab5e05fec71c9186faf9c311a655937a85eb6c"
+  },
+  "paper": {
+    "folder": "paper",
+    "main": "main.tex",
+    "engine": "pdflatex",
+    "pdf": {
+      "digest": "731b2acf9b2d938cb03e57562442077850cd41bef6b5730fea0009836f313daf",
+      "bytes": 433043,
+      "pages": 20,
+      "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:731b2acf9b2d938cb03e57562442077850cd41bef6b5730fea0009836f313daf"
+    },
+    "pageSizes": [
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ],
+      [
+        612,
+        792
+      ]
+    ],
+    "marks": [
+      {
+        "id": "Lax191628.LowerBound",
+        "kind": "concept",
+        "begin": {
+          "page": 1,
+          "x": 82.8,
+          "y": 228.98,
+          "mode": "v"
+        },
+        "end": {
+          "page": 2,
+          "x": 365.75,
+          "y": 699.24,
+          "mode": "h"
+        }
+      },
+      {
+        "id": "Lax191628.Chromatic",
+        "kind": "concept",
+        "begin": {
+          "page": 2,
+          "x": 81.52,
+          "y": 699.24,
+          "mode": "h"
+        },
+        "end": {
+          "page": 2,
+          "x": 365.75,
+          "y": 699.24,
+          "mode": "h"
+        }
+      },
+      {
+        "id": "Lax191628.Geometry",
+        "kind": "concept",
+        "begin": {
+          "page": 2,
+          "x": 82.8,
+          "y": 580.77,
+          "mode": "v"
+        },
+        "end": {
+          "page": 2,
+          "x": 82.8,
+          "y": 509.46,
+          "mode": "v"
+        }
+      },
+      {
+        "id": "Lax191628Proofs.construction",
+        "kind": "proof",
+        "begin": {
+          "page": 18,
+          "x": 82.8,
+          "y": 454.61,
+          "mode": "v"
+        },
+        "end": {
+          "page": 18,
+          "x": 82.8,
+          "y": 174.7,
+          "mode": "v"
+        }
+      },
+      {
+        "id": "Lax191628Proofs.lowerBound",
+        "kind": "proof",
+        "begin": {
+          "page": 19,
+          "x": 82.8,
+          "y": 645.31,
+          "mode": "v"
+        },
+        "end": {
+          "page": 19,
+          "x": 448.76,
+          "y": 432.94,
+          "mode": "h"
+        }
+      },
+      {
+        "id": "Lax191628.Scale",
+        "kind": "concept",
+        "begin": {
+          "page": 19,
+          "x": 82.8,
+          "y": 557.62,
+          "mode": "v"
+        },
+        "end": {
+          "page": 19,
+          "x": 244.28,
+          "y": 534.17,
+          "mode": "h"
+        }
+      },
+      {
+        "id": "Lax191628Proofs.chromatic",
+        "kind": "proof",
+        "begin": {
+          "page": 19,
+          "x": 342.06,
+          "y": 445.89,
+          "mode": "h"
+        },
+        "end": {
+          "page": 19,
+          "x": 448.76,
+          "y": 432.94,
+          "mode": "h"
+        }
+      }
+    ],
+    "web": {
+      "format": {
+        "tool": "reflowtex",
+        "rev": "8469d226d6309dbb22086988a6bfc6ad9a01353a",
+        "schema": "5d012322eddbb8f0e0bcdaf4036ff690ae4b0fa9b711a486ff43ba5752535a09"
+      },
+      "bundle": {
+        "digest": "91972c7ea96a5040f0eae8093de89305aaac55e64a789c6e706e6a2dbf806a7e",
+        "bytes": 2287104,
+        "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:91972c7ea96a5040f0eae8093de89305aaac55e64a789c6e706e6a2dbf806a7e"
+      }
+    }
+  },
+  "lastSubmission": {
+    "commentId": 7681867511,
+    "eventCreatedAt": "2026-12-13T22:41:17Z",
+    "record": "d338d357b6f762888c668950c254c673a4a8145546741f0cad5c077d18a3ec9d",
+    "buildOutput": "8f3e5321b2bdd0afca8e6f8d43e732690efa6afe737c88c10fab8a42e73e5a49",
+    "previous": {
+      "archiveSha": "659d72f2e4a260f09f6d23590fc577f8d68eb41a",
+      "record": "d438eb7a3e15852e76bae2f680331e7d8f7745b2ddbf32094688834d1b663f8e",
+      "buildOutput": "e0db55750eaa3c61e83edeb82a0296d8b95ff1dfeded88a6d19bf9b5823239a9"
+    }
   }
 }
