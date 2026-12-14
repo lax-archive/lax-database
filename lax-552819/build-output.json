@@ -1033,25 +1033,25 @@
       "mathlibImports": [
         "Mathlib.Tactic.DeriveFintype"
       ],
-      "sourceText": "import Lax552819.GridGateWorld\nimport Lax552819.GridGeometry\nimport Mathlib.Tactic.DeriveFintype\n\n/-!\n---\ntitle: Coordinate stages in the middle of the grid contraction\ntype: lemma\n---\nSeparate the literal and clause gates from the spatial vertices. At each\nspatial stage retain a label, the displayed base digits and the segment\ntuple. Remove the lowest row and column digits of the cells, markers and\ntree nodes before grouping the segments of the unused direction.\n-/\n\nset_option synthInstance.maxSize 1024\n\nnamespace Lax552819.GridSpatial\n\nopen GridPhysical GridStrips GridCircuit GridLate GridGeometry\n\ninductive Logic (H n m : ℕ)\n  | test (x : Fin n) (b : Bool) (i : Fin (side H)) (e : Fin 8)\n  | aggregate (x : Fin n) (b : Bool) (d : Fin 4) (i : Fin (side H))\n  | clause (c : Fin m)\n  | output\n  deriving DecidableEq,Fintype\n\ndef gate {H n m : ℕ} : Logic H n m → Gate H n m\n  | .test x b i e => .test x b i e\n  | .aggregate x b d i => .aggregate x b d i\n  | .clause c => .clause c\n  | .output => .output\n\ninductive Local (H q n : ℕ)\n  | tree (x : Fin n) (d : Fin 7) (i j : Fin (side H)) (s : Fin q)\n  | cell (x : Fin n) (i j : Fin (side H))\n  | marker (x : Fin n) (i j : Fin (side H))\n  | segment (x : Fin n) (b : Bool) (i : Fin (side H)) (r : Fin (groups H))\n  deriving DecidableEq,Fintype\n\ndef field {H q n m : ℕ} : Local H q n → V H q n m\n  | .tree x d i j s => .state (.tree x d i j) s\n  | .cell x i j => .cell x i j\n  | .marker x i j => .marker x i j\n  | .segment x b i r => .segment x b i r\n\ndef split (H q n m : ℕ) : V H q n m ≃ (Logic H n m × Fin q) ⊕ Local H q n where\n  toFun\n    | .state (.test x b i e) s => .inl (.test x b i e,s)\n    | .state (.aggregate x b d i) s => .inl (.aggregate x b d i,s)\n    | .state (.clause c) s => .inl (.clause c,s)\n    | .state .output s => .inl (.output,s)\n    | .state (.tree x d i j) s => .inr (.tree x d i j s)\n    | .cell x i j => .inr (.cell x i j)\n    | .marker x i j => .inr (.marker x i j)\n    | .segment x b i r => .inr (.segment x b i r)\n  invFun\n    | .inl (g,s) => .state (gate g) s\n    | .inr o => field o\n  left_inv v := by cases v with | state g s => cases g <;> rfl | _ => rfl\n  right_inv := by rintro (⟨g,s⟩|v); cases g <;> rfl; cases v <;> rfl\n\ninductive Role\n  | tree (d : Fin 7)\n  | cell | marker\n  | segment (b : Bool)\n  deriving DecidableEq,Fintype\n\ndef role {H q n : ℕ} : Local H q n → Fin n × Role\n  | .tree x d .. => (x,.tree d)\n  | .cell x .. => (x,.cell)\n  | .marker x .. => (x,.marker)\n  | .segment x b .. => (x,.segment b)\n\ndef shape : Role → Shape\n  | .tree d => .tree d\n  | .cell => .cell\n  | .marker => .marker\n  | .segment b => .segment b\n\ndef initial (a : Bool) : Role → Bool → ℕ\n  | .cell,b => if a=b then 3 else 2\n  | .segment b,axis => if b=axis then 3 else if b=a then 1 else 2\n  | s,b => span (shape s) b\n\ndef baseMask (a : Bool) (s : Role) : Finset Digit := Finset.univ.filter (fun j => j.2.val < initial a s j.1)\n\n/-- Stages 1 to 6 remove the lowest row digit; stages 7 to 12 do the\nsame for columns. Bigger coordinate sets are processed first. Stage 13\ngroups the unused segments by the same full tuple as the chosen ones. -/\ndef maskAt (r : ℕ) (a : Bool) (s : Role) : Finset Digit :=\n  match s with\n  | .segment b => if r<13 then baseMask a s else Finset.univ.filter fun j => j.2.val<(if b=j.1 then 3 else 1)\n  | _ => (baseMask a s).filter fun j => j.2.val<2 ∨\n    (baseMask a s).card + (if j.1 then min r 6 else min (r-6) 6) ≤ 6\n\ndef stamp {H q n : ℕ} (K : ℕ) : Local H q n → ℕ\n  | .segment _ _ _ r => r.val%(K^8)\n  | _ => 0\n\ndef code {H q n : ℕ} (hH : 0<H) (a : Fin n→Bool) (K t : ℕ) (v : Local H q n) :=\n  (role v,(fun j => if j∈maskAt t (a (role v).1) (role v).2 then\n    digits hH (field (m:=0) v) j else ⟨0,hH⟩),stamp K v)\n\ndef logicCode {H n m q k p : ℕ} (hk : 0<k) (C : Tables k p q) (skip : Fin m→Fin 3)\n    (on : Gate H n m→Bool) (s : Logic H n m × Fin q) := GridGateStates.key hk C skip on (gate s.1,s.2)\n\ndef world {H n m q k p : ℕ} (hH : 0<H) (hk : 0<k) (C : Tables k p q) (a : Fin n → Bool)\n    (skip : Fin m→Fin 3) (on : Gate H n m→Bool) (t : ℕ) (v : V H q n m) :=\n  Sum.map (logicCode hk C skip on) (code (q:=q) hH a (4*k) t) (split H q n m v)\n\ndef packed {H n m q : ℕ} (hH : 0<H) (a : Fin n→Bool) (K : ℕ) (v : V H q n m) :=\n  Sum.map (fun s => gate s.1) (code (q:=q) hH a K 13) (split H q n m v)\n\ndef budget (H n m K p : ℕ) := GridGateStates.gateBudget H n m K p + (H+n)*K^8 + 9*K + Fintype.card Role*(K^8*H)\n\nopen ContractionStages\n\nvariable {H n m q k p : ℕ} (hH : 0<H) (hk : 0<k) (C : Tables k p q) (F : Formula n m)\n  (a : Fin n→Bool) (skip : Fin m→Fin 3)\n\naxiom tiles (ok : ∀ c,F.sign c (skip c)=a (F.variableAt c (skip c))) :\n    Relation.ReflTransGen (Step (native hH hk C F) (2*budget H n m (4*k) p+1))\n      (parts (GridGateWorld.joint hk C a skip (GridGateStates.triggered a)))\n      (parts (world hH hk C a skip (GridGateStates.triggered a) 13))\n\naxiom return_pass (ok : ∀ c,F.sign c (skip c)=a (F.variableAt c (skip c))) :\n    Relation.ReflTransGen (Step (native hH hk C F) (2*budget H n m (4*k) p+1))\n      (parts (world hH hk C a skip (GridGateStates.triggered a) 13)) (parts (packed hH a (4*k)))\n\naxiom coarse :\n    Relation.ReflTransGen (Step (native hH hk C F) (2*((4*k)^8 * GridLate.cost H n m)+1))\n      (parts (packed (q:=q) (m:=m) hH a (4*k))) (parts (GridLate.color hH))\n\nend Lax552819.GridSpatial\n",
+      "sourceText": "import Lax552819.GridGateWorld\nimport Lax552819.GridGeometry\nimport Mathlib.Tactic.DeriveFintype\n\n/-!\n---\ntitle: Coordinate stages in the middle of the grid contraction\ntype: lemma\n---\nSeparate the literal and clause gates from the spatial vertices. At each\nspatial stage retain a label, the displayed base digits and the segment\ntuple. Remove the lowest row and column digits of the cells, markers and\ntree nodes before grouping the segments of the unused direction.\n-/\n\nset_option synthInstance.maxSize 1024\n\nnamespace Lax552819.GridSpatial\n\nopen GridPhysical GridStrips GridCircuit GridLate GridGeometry\n\ninductive Logic (H n m : ℕ)\n  | test (x : Fin n) (b : Bool) (i : Fin (side H)) (e : Fin 8)\n  | aggregate (x : Fin n) (b : Bool) (d : Fin 4) (i : Fin (side H))\n  | clause (c : Fin m)\n  | output\n  deriving DecidableEq,Fintype\n\ndef gate {H n m : ℕ} : Logic H n m → Gate H n m\n  | .test x b i e => .test x b i e\n  | .aggregate x b d i => .aggregate x b d i\n  | .clause c => .clause c\n  | .output => .output\n\ninductive Local (H q n : ℕ)\n  | tree (x : Fin n) (d : Fin 7) (i j : Fin (side H)) (s : Fin q)\n  | cell (x : Fin n) (i j : Fin (side H))\n  | marker (x : Fin n) (i j : Fin (side H))\n  | segment (x : Fin n) (b : Bool) (i : Fin (side H)) (r : Fin (groups H))\n  deriving DecidableEq,Fintype\n\ndef field {H q n m : ℕ} : Local H q n → V H q n m\n  | .tree x d i j s => .state (.tree x d i j) s\n  | .cell x i j => .cell x i j\n  | .marker x i j => .marker x i j\n  | .segment x b i r => .segment x b i r\n\ndef split (H q n m : ℕ) : V H q n m ≃ (Logic H n m × Fin q) ⊕ Local H q n where\n  toFun\n    | .state (.test x b i e) s => .inl (.test x b i e,s)\n    | .state (.aggregate x b d i) s => .inl (.aggregate x b d i,s)\n    | .state (.clause c) s => .inl (.clause c,s)\n    | .state .output s => .inl (.output,s)\n    | .state (.tree x d i j) s => .inr (.tree x d i j s)\n    | .cell x i j => .inr (.cell x i j)\n    | .marker x i j => .inr (.marker x i j)\n    | .segment x b i r => .inr (.segment x b i r)\n  invFun\n    | .inl (g,s) => .state (gate g) s\n    | .inr o => field o\n  left_inv v := by\n    cases v with\n    | state g s => cases g <;> rfl\n    | cell | marker | segment => rfl\n  right_inv := by rintro (⟨g,s⟩|v); cases g <;> rfl; cases v <;> rfl\n\ninductive Role\n  | tree (d : Fin 7)\n  | cell | marker\n  | segment (b : Bool)\n  deriving DecidableEq,Fintype\n\ndef role {H q n : ℕ} : Local H q n → Fin n × Role\n  | .tree x d .. => (x,.tree d)\n  | .cell x .. => (x,.cell)\n  | .marker x .. => (x,.marker)\n  | .segment x b .. => (x,.segment b)\n\ndef shape : Role → Shape\n  | .tree d => .tree d\n  | .cell => .cell\n  | .marker => .marker\n  | .segment b => .segment b\n\ndef initial (a : Bool) : Role → Bool → ℕ\n  | .cell,b => if a=b then 3 else 2\n  | .segment b,axis => if b=axis then 3 else if b=a then 1 else 2\n  | s,b => span (shape s) b\n\ndef baseMask (a : Bool) (s : Role) : Finset Digit := Finset.univ.filter (fun j => j.2.val < initial a s j.1)\n\n/-- Stages 1 to 6 remove the lowest row digit; stages 7 to 12 do the\nsame for columns. Bigger coordinate sets are processed first. Stage 13\ngroups the unused segments by the same full tuple as the chosen ones. -/\ndef maskAt (r : ℕ) (a : Bool) (s : Role) : Finset Digit :=\n  match s with\n  | .segment b => if r<13 then baseMask a s else Finset.univ.filter fun j => j.2.val<(if b=j.1 then 3 else 1)\n  | _ => (baseMask a s).filter fun j => j.2.val<2 ∨\n    (baseMask a s).card + (if j.1 then min r 6 else min (r-6) 6) ≤ 6\n\ndef stamp {H q n : ℕ} (K : ℕ) : Local H q n → ℕ\n  | .segment _ _ _ r => r.val%(K^8)\n  | _ => 0\n\ndef code {H q n : ℕ} (hH : 0<H) (a : Fin n→Bool) (K t : ℕ) (v : Local H q n) :=\n  (role v,(fun j => if j∈maskAt t (a (role v).1) (role v).2 then\n    digits hH (field (m:=0) v) j else ⟨0,hH⟩),stamp K v)\n\ndef logicCode {H n m q k p : ℕ} (hk : 0<k) (C : Tables k p q) (skip : Fin m→Fin 3)\n    (on : Gate H n m→Bool) (s : Logic H n m × Fin q) := GridGateStates.key hk C skip on (gate s.1,s.2)\n\ndef world {H n m q k p : ℕ} (hH : 0<H) (hk : 0<k) (C : Tables k p q) (a : Fin n → Bool)\n    (skip : Fin m→Fin 3) (on : Gate H n m→Bool) (t : ℕ) (v : V H q n m) :=\n  Sum.map (logicCode hk C skip on) (code (q:=q) hH a (4*k) t) (split H q n m v)\n\ndef packed {H n m q : ℕ} (hH : 0<H) (a : Fin n→Bool) (K : ℕ) (v : V H q n m) :=\n  Sum.map (fun s => gate s.1) (code (q:=q) hH a K 13) (split H q n m v)\n\ndef budget (H n m K p : ℕ) := GridGateStates.gateBudget H n m K p + (H+n)*K^8 + 9*K + Fintype.card Role*(K^8*H)\n\nopen ContractionStages\n\nvariable {H n m q k p : ℕ} (hH : 0<H) (hk : 0<k) (C : Tables k p q) (F : Formula n m)\n  (a : Fin n→Bool) (skip : Fin m→Fin 3)\n\naxiom tiles (ok : ∀ c,F.sign c (skip c)=a (F.variableAt c (skip c))) :\n    Relation.ReflTransGen (Step (native hH hk C F) (2*budget H n m (4*k) p+1))\n      (parts (GridGateWorld.joint hk C a skip (GridGateStates.triggered a)))\n      (parts (world hH hk C a skip (GridGateStates.triggered a) 13))\n\naxiom return_pass (ok : ∀ c,F.sign c (skip c)=a (F.variableAt c (skip c))) :\n    Relation.ReflTransGen (Step (native hH hk C F) (2*budget H n m (4*k) p+1))\n      (parts (world hH hk C a skip (GridGateStates.triggered a) 13)) (parts (packed hH a (4*k)))\n\naxiom coarse :\n    Relation.ReflTransGen (Step (native hH hk C F) (2*((4*k)^8 * GridLate.cost H n m)+1))\n      (parts (packed (q:=q) (m:=m) hH a (4*k))) (parts (GridLate.color hH))\n\nend Lax552819.GridSpatial\n",
       "statements": [
         {
           "id": "Lax552819.GridSpatial.coarse",
           "signature": "coarse : ∀ {H n m q k p : Nat} (hH : instLTNat.lt 0 H) (hk : instLTNat.lt 0 k) (C : Lax552819.GridPhysical.Tables k p q)\n  (F : Lax552819.GridCircuit.Formula n m) (a : Fin n → Bool),\n  Relation.ReflTransGen\n    (Lax552819.ContractionStages.Step (Lax552819.GridStrips.native hH hk C F)\n      (instHAdd.hAdd\n        (instHMul.hMul 2 (instHMul.hMul (instHPow.hPow (instHMul.hMul 4 k) 8) (Lax552819.GridLate.cost H n m))) 1))\n    (Lax552819.GridStrips.parts (Lax552819.GridSpatial.packed hH a (instHMul.hMul 4 k)))\n    (Lax552819.GridStrips.parts (Lax552819.GridLate.color hH))",
-          "startLine": 132,
-          "endLine": 134
+          "startLine": 135,
+          "endLine": 137
         },
         {
           "id": "Lax552819.GridSpatial.return_pass",
           "signature": "return_pass : ∀ {H n m q k p : Nat} (hH : instLTNat.lt 0 H) (hk : instLTNat.lt 0 k) (C : Lax552819.GridPhysical.Tables k p q)\n  (F : Lax552819.GridCircuit.Formula n m) (a : Fin n → Bool) (skip : Fin m → Fin 3),\n  (∀ (c : Fin m), Eq (F.sign c (skip c)) (a (F.variableAt c (skip c)))) →\n    Relation.ReflTransGen\n      (Lax552819.ContractionStages.Step (Lax552819.GridStrips.native hH hk C F)\n        (instHAdd.hAdd (instHMul.hMul 2 (Lax552819.GridSpatial.budget H n m (instHMul.hMul 4 k) p)) 1))\n      (Lax552819.GridStrips.parts\n        (Lax552819.GridSpatial.world hH hk C a skip (Lax552819.GridGateStates.triggered a) 13))\n      (Lax552819.GridStrips.parts (Lax552819.GridSpatial.packed hH a (instHMul.hMul 4 k)))",
-          "startLine": 128,
-          "endLine": 130
+          "startLine": 131,
+          "endLine": 133
         },
         {
           "id": "Lax552819.GridSpatial.tiles",
           "signature": "tiles : ∀ {H n m q k p : Nat} (hH : instLTNat.lt 0 H) (hk : instLTNat.lt 0 k) (C : Lax552819.GridPhysical.Tables k p q)\n  (F : Lax552819.GridCircuit.Formula n m) (a : Fin n → Bool) (skip : Fin m → Fin 3),\n  (∀ (c : Fin m), Eq (F.sign c (skip c)) (a (F.variableAt c (skip c)))) →\n    Relation.ReflTransGen\n      (Lax552819.ContractionStages.Step (Lax552819.GridStrips.native hH hk C F)\n        (instHAdd.hAdd (instHMul.hMul 2 (Lax552819.GridSpatial.budget H n m (instHMul.hMul 4 k) p)) 1))\n      (Lax552819.GridStrips.parts (Lax552819.GridGateWorld.joint hk C a skip (Lax552819.GridGateStates.triggered a)))\n      (Lax552819.GridStrips.parts\n        (Lax552819.GridSpatial.world hH hk C a skip (Lax552819.GridGateStates.triggered a) 13))",
-          "startLine": 123,
-          "endLine": 126
+          "startLine": 126,
+          "endLine": 129
         }
       ]
     },
@@ -1981,19 +1981,19 @@
         "Lax552819.PortPhysical"
       ],
       "mathlibImports": [],
-      "sourceText": "import Lax552819.PortPhysical\n\n/-!\n---\ntitle: Ordinary paths with arbitrarily many relay signals\ntype: lemma\n---\nA signal line has one port for each input bit. Give every external wire its own relay lines and give each formula node its dedicated single-port inputs. These numbered graph vertices realize the directed paths and the internal formula connection.\n-/\n\nset_option synthInstance.maxSize 1024\n\nnamespace Lax552819.PortPaths\nopen Widths PortCircuit PortPhysical\n\ninductive Sink (S X J : Type) (m l : ℕ)\n  | full (s : S)\n  | pin (j : J) (i : Fin m)\n  | guard (x : X) (b : Fin l)\n  deriving Fintype,DecidableEq\n\nstructure Plan (S X J E : Type) (m l : ℕ) where\n  start : E→S\n  stop : E→Sink S X J m l\n  formulaOut : J→S\n  rawOut : X→Fin l→S\n\ninductive Name (S X J E : Type) (m l d : ℕ)\n  | full (s : S) (i : Fin m)\n  | pin (j : J) (i : Fin m)\n  | guard (x : X) (b : Fin l)\n  | relay (e : E) (t : Fin (d+1)) (i : Fin m)\n  deriving Fintype,DecidableEq\n\ninductive Link (E J : Type) (d : ℕ)\n  | enter (e : E)\n  | next (e : E) (t : Fin d)\n  | leave (e : E)\n  | formula (j : J)\n  deriving Fintype,DecidableEq\n\nvariable {S X J E : Type} {m l q N : ℕ} (p : Plan S X J E m l) (hm : 0<m) (d : ℕ)\n\ndef slots : Sink S X J m l → ℕ\n  | .full _ => m\n  | _ => 1\ndef terminal : (w : Sink S X J m l) → Fin (slots w) → Name S X J E m l d\n  | .full s,i => .full s i\n  | .pin j b,_ => .pin j b\n  | .guard x b,_ => .guard x b\n\ninclude hm in\ntheorem slots_le (w : Sink S X J m l) : slots w ≤ m := by cases w <;> first | exact le_rfl | exact hm\ntheorem terminal_inj (w : Sink S X J m l) : Function.Injective (terminal (E:=E) d w) := by\n  cases w <;> first | (intro i j eq;exact (Name.full.inj eq).2) | (change Function.Injective (fun _ : Fin 1 => _);exact fun _ _ _ => Subsingleton.elim _ _)\ntheorem terminal_ne (w : Sink S X J m l) (e : E) (u : Fin m) (j : Fin (slots w)) : Name.relay e (Fin.last d) u ≠ terminal d w j := by\n  cases w <;> simp [terminal]\n\ndef net (hm : 0<m) (d : ℕ) : Net (Name S X J E m l d) X (Link E J d) m l where\n  arity\n    | .leave e => slots (p.stop e)\n    | _ => m\n  bound e := by cases e <;> first | exact le_rfl | exact slots_le hm _\n  input\n    | .enter e => .full (p.start e)\n    | .next e t => .relay e t.castSucc\n    | .leave e => .relay e (Fin.last d)\n    | .formula j => .pin j\n  target\n    | .enter e => .relay e 0\n    | .next e t => .relay e t.succ\n    | .leave e => terminal d (p.stop e)\n    | .formula j => .full (p.formulaOut j)\n  inputInj e := by cases e <;> intro i j eq <;> simpa using eq\n  targetInj e := by\n    cases e with\n    | leave e => exact terminal_inj d _\n    | _ => intro i j eq;simpa using eq\n  disjoint e := by\n    cases e with\n    | enter | formula => intro _ _ h;cases h\n    | next e t =>\n      intro i j eq\n      have bad := (Name.relay.inj eq).2.1\n      have := congrArg Fin.val bad\n      simp at this\n    | leave e => exact terminal_ne d _ _\n  source x b := .full (p.rawOut x b)\n  guard x b := .guard x b\n  sourceInj _ _ := by intro i j eq;simpa using eq\n  guardInj _ := by intro i j eq;simpa using eq\n  separate := by intro _ _ _ _ h;cases h\n\nabbrev V := Vertex (Name S X J E m l d) X (Link E J d) m q l\nvariable (num : V (S:=S) (X:=X) (J:=J) (E:=E) (m:=m) (l:=l) (q:=q) d ≃ Fin N)\n\ndef line (n : Fin m → Name S X J E m l d) : Signal (graph (net p hm d) num) m q := fun i => port num (n i)\ndef atSink : Sink S X J m l → Fin m→Name S X J E m l d\n  | .full s,i => .full s i\n  | .pin j b,_ => .pin j b\n  | .guard x b,_ => .guard x b\n\naxiom path (e : E) : Relation.TransGen Feeds (line p hm d num (.full (p.start e)))\n    (line p hm d num (atSink d (p.stop e)))\n\naxiom internal (j : J) : Feeds (line p hm d num (.pin j)) (line p hm d num (.full (p.formulaOut j)))\n\nend Lax552819.PortPaths\n",
+      "sourceText": "import Lax552819.PortPhysical\n\n/-!\n---\ntitle: Ordinary paths with arbitrarily many relay signals\ntype: lemma\n---\nA signal line has one port for each input bit. Give every external wire its own relay lines and give each formula node its dedicated single-port inputs. These numbered graph vertices realize the directed paths and the internal formula connection.\n-/\n\nset_option synthInstance.maxSize 1024\n\nnamespace Lax552819.PortPaths\nopen Widths PortCircuit PortPhysical\n\ninductive Sink (S X J : Type) (m l : ℕ)\n  | full (s : S)\n  | pin (j : J) (i : Fin m)\n  | guard (x : X) (b : Fin l)\n  deriving Fintype,DecidableEq\n\nstructure Plan (S X J E : Type) (m l : ℕ) where\n  start : E→S\n  stop : E→Sink S X J m l\n  formulaOut : J→S\n  rawOut : X→Fin l→S\n\ninductive Name (S X J E : Type) (m l d : ℕ)\n  | full (s : S) (i : Fin m)\n  | pin (j : J) (i : Fin m)\n  | guard (x : X) (b : Fin l)\n  | relay (e : E) (t : Fin (d+1)) (i : Fin m)\n  deriving Fintype,DecidableEq\n\ninductive Link (E J : Type) (d : ℕ)\n  | enter (e : E)\n  | next (e : E) (t : Fin d)\n  | leave (e : E)\n  | formula (j : J)\n  deriving Fintype,DecidableEq\n\nvariable {S X J E : Type} {m l q N : ℕ} (p : Plan S X J E m l) (hm : 0<m) (d : ℕ)\n\ndef slots : Sink S X J m l → ℕ\n  | .full _ => m\n  | _ => 1\ndef terminal : (w : Sink S X J m l) → Fin (slots w) → Name S X J E m l d\n  | .full s,i => .full s i\n  | .pin j b,_ => .pin j b\n  | .guard x b,_ => .guard x b\n\ninclude hm in\ntheorem slots_le (w : Sink S X J m l) : slots w ≤ m := by cases w <;> first | exact le_rfl | exact hm\ntheorem terminal_inj (w : Sink S X J m l) : Function.Injective (terminal (E:=E) d w) := by\n  cases w <;> first | (intro i j eq;exact (Name.full.inj eq).2) | (change Function.Injective (fun _ : Fin 1 => _);exact fun _ _ _ => Subsingleton.elim _ _)\ntheorem terminal_ne (w : Sink S X J m l) (e : E) (u : Fin m) (j : Fin (slots w)) : Name.relay e (Fin.last d) u ≠ terminal d w j := by\n  cases w <;> simp [terminal]\n\ndef net (hm : 0<m) (d : ℕ) : Net (Name S X J E m l d) X (Link E J d) m l where\n  arity\n    | .leave e => slots (p.stop e)\n    | _ => m\n  bound e := by cases e <;> first | exact le_rfl | exact slots_le hm _\n  input\n    | .enter e => .full (p.start e)\n    | .next e t => .relay e t.castSucc\n    | .leave e => .relay e (Fin.last d)\n    | .formula j => .pin j\n  target\n    | .enter e => .relay e 0\n    | .next e t => .relay e t.succ\n    | .leave e => terminal d (p.stop e)\n    | .formula j => .full (p.formulaOut j)\n  inputInj e := by cases e <;> intro i j eq <;> simpa using eq\n  targetInj e := by\n    cases e with\n    | leave e => exact terminal_inj d _\n    | enter | next | formula =>\n      intro i j eq\n      simpa using eq\n  disjoint e := by\n    cases e with\n    | enter | formula => intro _ _ h;cases h\n    | next e t =>\n      intro i j eq\n      have bad := (Name.relay.inj eq).2.1\n      have := congrArg Fin.val bad\n      simp at this\n    | leave e => exact terminal_ne d _ _\n  source x b := .full (p.rawOut x b)\n  guard x b := .guard x b\n  sourceInj _ _ := by intro i j eq;simpa using eq\n  guardInj _ := by intro i j eq;simpa using eq\n  separate := by intro _ _ _ _ h;cases h\n\nabbrev V := Vertex (Name S X J E m l d) X (Link E J d) m q l\nvariable (num : V (S:=S) (X:=X) (J:=J) (E:=E) (m:=m) (l:=l) (q:=q) d ≃ Fin N)\n\ndef line (n : Fin m → Name S X J E m l d) : Signal (graph (net p hm d) num) m q := fun i => port num (n i)\ndef atSink : Sink S X J m l → Fin m→Name S X J E m l d\n  | .full s,i => .full s i\n  | .pin j b,_ => .pin j b\n  | .guard x b,_ => .guard x b\n\naxiom path (e : E) : Relation.TransGen Feeds (line p hm d num (.full (p.start e)))\n    (line p hm d num (atSink d (p.stop e)))\n\naxiom internal (j : J) : Feeds (line p hm d num (.pin j)) (line p hm d num (.full (p.formulaOut j)))\n\nend Lax552819.PortPaths\n",
       "statements": [
         {
           "id": "Lax552819.PortPaths.internal",
           "signature": "internal : ∀ {S X J E : Type} {m l q N : Nat} (p : Lax552819.PortPaths.Plan S X J E m l) (hm : instLTNat.lt 0 m) (d : Nat)\n  (num : Equiv (Lax552819.PortPaths.V d) (Fin N)) (j : J),\n  Lax552819.PortCircuit.Feeds (Lax552819.PortPaths.line p hm d num (Lax552819.PortPaths.Name.pin j))\n    (Lax552819.PortPaths.line p hm d num (Lax552819.PortPaths.Name.full (p.formulaOut j)))",
-          "startLine": 106,
-          "endLine": 106
+          "startLine": 108,
+          "endLine": 108
         },
         {
           "id": "Lax552819.PortPaths.path",
           "signature": "path : ∀ {S X J E : Type} {m l q N : Nat} (p : Lax552819.PortPaths.Plan S X J E m l) (hm : instLTNat.lt 0 m) (d : Nat)\n  (num : Equiv (Lax552819.PortPaths.V d) (Fin N)) (e : E),\n  Relation.TransGen Lax552819.PortCircuit.Feeds\n    (Lax552819.PortPaths.line p hm d num (Lax552819.PortPaths.Name.full (p.start e)))\n    (Lax552819.PortPaths.line p hm d num (Lax552819.PortPaths.atSink d (p.stop e)))",
-          "startLine": 103,
-          "endLine": 104
+          "startLine": 105,
+          "endLine": 106
         }
       ]
     },
@@ -5330,8 +5330,8 @@
   ],
   "capture": {
     "formatVersion": 1,
-    "digest": "19105cc14712b13b5209385438a6c315a0bac067f5fb15687f884bc53e9af356",
-    "sourceCommit": "2f0cf09efe4a796aeb8181ecd4fb38d0e9512bab",
+    "digest": "f97e943fc049d8e90f87c713a9b8e3e7e26df1183845c658190e5447b15fc226",
+    "sourceCommit": "1f7fcdc7558f8cd4cad036e9c107535fc759eed0",
     "leanToolchain": "leanprover/lean4:v4.33.0",
     "mathlibCommit": "db584cd6d46c92f209a44c0f1c829460d327499d",
     "files": [
@@ -6708,7 +6708,7 @@
       {
         "path": "concepts/lib/Lax552819/CompletionWindows.trace",
         "bytes": 2825,
-        "sha256": "f0658b5d2fba793df64431dbaf9687c9eff205219c8f18f61f8c980c3ea95704"
+        "sha256": "10afea4a0052cf7f07d7d347fbf52e2baf00aab0dc7c359eb06091646c539d54"
       },
       {
         "path": "concepts/lib/Lax552819/ContractionStages.ilean",
@@ -6783,7 +6783,7 @@
       {
         "path": "concepts/lib/Lax552819/EarlyRadius.trace",
         "bytes": 2608,
-        "sha256": "bc4396e027816ae870023cf8260eded98934880d796e7dabd4310f56b37d0734"
+        "sha256": "a220bbbe998e25d890ac248f4f2b7623390414b9202a5b7eb286f87704171738"
       },
       {
         "path": "concepts/lib/Lax552819/FinishSignals.ilean",
@@ -6808,7 +6808,7 @@
       {
         "path": "concepts/lib/Lax552819/FinishSignals.trace",
         "bytes": 2626,
-        "sha256": "c68e1d675ff27dbeba773e18455edc6e31519070c72286ae79c7ef62eb397acb"
+        "sha256": "a66c378cea95e5465252473136a4e9d6be12e64edeff0f6b42a128e443ea243b"
       },
       {
         "path": "concepts/lib/Lax552819/ForestOrder.ilean",
@@ -6833,7 +6833,7 @@
       {
         "path": "concepts/lib/Lax552819/ForestOrder.trace",
         "bytes": 2614,
-        "sha256": "c4d8c9872046b34d865b9177d8fdbcd15d9ba0740cc251f2d30aa53ef6b7ccb2"
+        "sha256": "1e4675ab442b4128c9742fcaba4b04523d34e8ea8b439d3fdba4bc0aabedb87f"
       },
       {
         "path": "concepts/lib/Lax552819/FormulaFan.ilean",
@@ -6858,7 +6858,7 @@
       {
         "path": "concepts/lib/Lax552819/FormulaFan.trace",
         "bytes": 2592,
-        "sha256": "514b76d976547e77729cc4f4e82fc12f28e91b296471c879b40440682edc2136"
+        "sha256": "43533aab651030cb245e4c5d3d87a361c4922de5461a8a2cc11b224c451ac22f"
       },
       {
         "path": "concepts/lib/Lax552819/ForwardCompletion.ilean",
@@ -6883,7 +6883,7 @@
       {
         "path": "concepts/lib/Lax552819/ForwardCompletion.trace",
         "bytes": 2654,
-        "sha256": "15ba057a06f2502e1cc40b41fa088e3555a18feacf86ce1cf3a41992ea58fc8d"
+        "sha256": "0af2585fee36ecb110a483a16c939f9662d2d51c2cbf2caa8b9546eefdde93c1"
       },
       {
         "path": "concepts/lib/Lax552819/GameAccess.ilean",
@@ -7412,28 +7412,28 @@
       },
       {
         "path": "concepts/lib/Lax552819/GridSpatial.ilean",
-        "bytes": 23641,
-        "sha256": "cacefcbcc9137dfbd79f47f295e3998043633a2d2e784931c26029a35978a4a1"
+        "bytes": 23657,
+        "sha256": "a000f8c06c0a0c3b4bb8c2374cbc902dd5e6752bed896424c5f91f804a03fb0b"
       },
       {
         "path": "concepts/lib/Lax552819/GridSpatial.ilean.hash",
         "bytes": 16,
-        "sha256": "3bb6bac7eb25564efb7929caff02db17dd9f5eeaf33d06b69d44e15715cbe416"
+        "sha256": "c8b8907edd9e439f9c705b5198a4ebea193051fd3e596c731ba9528c9adbcd25"
       },
       {
         "path": "concepts/lib/Lax552819/GridSpatial.olean",
         "bytes": 1292312,
-        "sha256": "c4f2ba376a68712f897077b99ddec935d01f229b1c8169759b9d436b5fa996a8"
+        "sha256": "0fe519f42126da5424156d67530e5f84da2511eb75e3becc92632d115cfd6745"
       },
       {
         "path": "concepts/lib/Lax552819/GridSpatial.olean.hash",
         "bytes": 16,
-        "sha256": "c52df599406757bb0f4ee10455784c975a1c49929ba4f21889e8d75b988c7a2b"
+        "sha256": "19c2adc3d17d4681f828234eaa38751a38ae0c306724647f65be67a45470660f"
       },
       {
         "path": "concepts/lib/Lax552819/GridSpatial.trace",
         "bytes": 2936,
-        "sha256": "38a568a36967f8411efb6b5eca7733af0efd96c31470d50c0b266a3576722478"
+        "sha256": "cfa3233e1d0eccd2715290f0cfe52d33eafc1c3c6e6abb2189a10f937c74bb34"
       },
       {
         "path": "concepts/lib/Lax552819/GridStrips.ilean",
@@ -7558,7 +7558,7 @@
       {
         "path": "concepts/lib/Lax552819/InterleavedDelivery.trace",
         "bytes": 2816,
-        "sha256": "86824857b618ca3f662f22e28ad3defe60afd27c2bdc6f486f592ca8fcce9e0e"
+        "sha256": "f08a4f2703d2f6283705a3181ebcca2176f0a8e9150b82da1b90a4ff7b833412"
       },
       {
         "path": "concepts/lib/Lax552819/LabelRelease.ilean",
@@ -7583,7 +7583,7 @@
       {
         "path": "concepts/lib/Lax552819/LabelRelease.trace",
         "bytes": 2629,
-        "sha256": "7e2d8f5f845732cf1b7f390678dfd368b79b85fbe4bbce0a46c0715d7547b1d1"
+        "sha256": "8ae922447a762b36e44f517708a16ee8e56c81cf34dc912e09331d1bf641b707"
       },
       {
         "path": "concepts/lib/Lax552819/LabelSteps.ilean",
@@ -7733,7 +7733,7 @@
       {
         "path": "concepts/lib/Lax552819/OrderedStage.trace",
         "bytes": 2746,
-        "sha256": "aac32bc6eadb380827fdfc3e0c55b24091319c0c201e7e5310e9517839683473"
+        "sha256": "17749ce24fa1c92de634f309c0872fdd6a3cd5f156949554721b7cb147ddde7e"
       },
       {
         "path": "concepts/lib/Lax552819/PackRadius.ilean",
@@ -7758,7 +7758,7 @@
       {
         "path": "concepts/lib/Lax552819/PackRadius.trace",
         "bytes": 2757,
-        "sha256": "168b22b1ae2e7d647c779c4e0a21566552dd35af916a64c3bb665131223933e9"
+        "sha256": "c413e672b3ed4ba9551d230896897e263a940f10f35cd7c5d9fcff9de7acf236"
       },
       {
         "path": "concepts/lib/Lax552819/Padding.ilean",
@@ -7808,7 +7808,7 @@
       {
         "path": "concepts/lib/Lax552819/PinWindows.trace",
         "bytes": 2782,
-        "sha256": "14b700c28d42c0bfcbef4b94cb7ad4d757c84ca18d6a0fa6697a2c58b49c5363"
+        "sha256": "36b89a7f9c69b4351b2c8cab119c84effc4d020abd36e4a29399cd880b79501d"
       },
       {
         "path": "concepts/lib/Lax552819/PortActivation.ilean",
@@ -7833,7 +7833,7 @@
       {
         "path": "concepts/lib/Lax552819/PortActivation.trace",
         "bytes": 2629,
-        "sha256": "b9626eb34521f08795ccf354e81f30593db3326f6b8f3f71bdd2f451c5f1880f"
+        "sha256": "17b600608bd16b6d80b90446554c6cad3e5be28b5e39688ae38140a080f06e99"
       },
       {
         "path": "concepts/lib/Lax552819/PortAssembly.ilean",
@@ -7858,7 +7858,7 @@
       {
         "path": "concepts/lib/Lax552819/PortAssembly.trace",
         "bytes": 2771,
-        "sha256": "40103e640acedfe72e270fdae5d77d5aba5e3ffd777fd6adc8b5f6ef1301f70b"
+        "sha256": "24e698d58bc244ff65d86e1eec9373b739e7b4f9ab5405c35c73c91cfd9466c2"
       },
       {
         "path": "concepts/lib/Lax552819/PortCatalog.ilean",
@@ -7908,7 +7908,7 @@
       {
         "path": "concepts/lib/Lax552819/PortCatalogTime.trace",
         "bytes": 2767,
-        "sha256": "e537c9d37532e9df035c913418836cb26afac9fa2ab9e3323a429c6ece5564ae"
+        "sha256": "4981ebcb8304be0d3ab2b45bf4c03a466438b2273ff3524f024b69d0a8baea9a"
       },
       {
         "path": "concepts/lib/Lax552819/PortCircuit.ilean",
@@ -7958,7 +7958,7 @@
       {
         "path": "concepts/lib/Lax552819/PortClock.trace",
         "bytes": 2600,
-        "sha256": "240696dfa317bad8f6b13cec7d54b9dc106cd4b9ebc8cdb96d14d0f83f39cdf9"
+        "sha256": "97a40d84a92830f5b28e1152478138b17365cff076750764d3b2d147ed19a516"
       },
       {
         "path": "concepts/lib/Lax552819/PortCoarse.ilean",
@@ -7983,7 +7983,7 @@
       {
         "path": "concepts/lib/Lax552819/PortCoarse.trace",
         "bytes": 2738,
-        "sha256": "f4766909b80773df0c281cde1fc3c6c26a368f3706b625eb08da20f0d3d4e1ef"
+        "sha256": "608344fd187e89ef4d9dff13ee7a59903cbdef6866c25a6a8d6fd43e939e0ab6"
       },
       {
         "path": "concepts/lib/Lax552819/PortConstruction.ilean",
@@ -8033,7 +8033,7 @@
       {
         "path": "concepts/lib/Lax552819/PortCore.trace",
         "bytes": 2877,
-        "sha256": "f01572d90983cf07e0d6c9dca05c2ceb094ee378d5e75c663ec639f8bc637f11"
+        "sha256": "ee0f73630d4a10ec954136088ed36f02a97ac08748f88f74941093b21fb37f12"
       },
       {
         "path": "concepts/lib/Lax552819/PortEvents.ilean",
@@ -8108,7 +8108,7 @@
       {
         "path": "concepts/lib/Lax552819/PortForward.trace",
         "bytes": 2771,
-        "sha256": "5ec907dd3679e766886ba1e21197111abe52a8750a8ce652a3aaa0359d4bdc96"
+        "sha256": "6e823ec3aec6d6e3fba1204fc278b9ec4c9c3a23da77b9ca63f46afcfae5face"
       },
       {
         "path": "concepts/lib/Lax552819/PortGraphReader.ilean",
@@ -8133,7 +8133,7 @@
       {
         "path": "concepts/lib/Lax552819/PortGraphReader.trace",
         "bytes": 2625,
-        "sha256": "572cf3fb60b9d0ad3a65c9ba4360a428c0e81bd9ecbc83c0cc070da5153097f3"
+        "sha256": "783f4c502a1ad82093f5b959a642e46b00cd27243d6ea97d4f929f16070d1482"
       },
       {
         "path": "concepts/lib/Lax552819/PortIncidence.ilean",
@@ -8158,7 +8158,7 @@
       {
         "path": "concepts/lib/Lax552819/PortIncidence.trace",
         "bytes": 2755,
-        "sha256": "0867a7e05f95e68970b0424a7d836d396f2836d9968ee3e34b73e6aa9c002200"
+        "sha256": "db9a525a0a24916ff77f3a761e16e456b644f3f3cf240e97f830d7e31283bbf7"
       },
       {
         "path": "concepts/lib/Lax552819/PortIndex.ilean",
@@ -8183,7 +8183,7 @@
       {
         "path": "concepts/lib/Lax552819/PortIndex.trace",
         "bytes": 3155,
-        "sha256": "b507aa70f6d2f9412dbf5319c58390c4e022db89060564b969ed73325bf9d4f8"
+        "sha256": "cecdbe35b3061159fb69eb4327af7d6912f04d3555430ba3123a310bb2a59abd"
       },
       {
         "path": "concepts/lib/Lax552819/PortLocal.ilean",
@@ -8208,7 +8208,7 @@
       {
         "path": "concepts/lib/Lax552819/PortLocal.trace",
         "bytes": 2594,
-        "sha256": "933308004fd2df34b96f4e35733cc9fcc15747336b119dfb6171b3662eca1de1"
+        "sha256": "829b5c4f20232b72a6b192b4b368a064999b93f99de007463ff30b29ac1392ee"
       },
       {
         "path": "concepts/lib/Lax552819/PortNumber.ilean",
@@ -8233,7 +8233,7 @@
       {
         "path": "concepts/lib/Lax552819/PortNumber.trace",
         "bytes": 2749,
-        "sha256": "ad6ef49a04ada55b755e7ceaddd63bf2b6bef50aeefc907b26bd9e4304907cce"
+        "sha256": "ee7a63c50e5dbe6eca2dd46c56bf16f8f02c84a53c1d66422d589d57f7d28d9e"
       },
       {
         "path": "concepts/lib/Lax552819/PortParents.ilean",
@@ -8258,32 +8258,32 @@
       {
         "path": "concepts/lib/Lax552819/PortParents.trace",
         "bytes": 2608,
-        "sha256": "6eff1cca3518fc9d9277fc587eb9c1206b557dd514f3784c0a8c66365729f037"
+        "sha256": "f3387b5a6e6e1d4067adcd98868b45e50ef9f8801ddc7b0d279f622ab97da537"
       },
       {
         "path": "concepts/lib/Lax552819/PortPaths.ilean",
-        "bytes": 14829,
-        "sha256": "3528a259091afde856ebf7a9de14e8c88361e6e703052d3d870a0720aed78f07"
+        "bytes": 14842,
+        "sha256": "8c66f22e10ae8dc259f9d345c11daf31d44630ced47677e2b010f90d410b1b48"
       },
       {
         "path": "concepts/lib/Lax552819/PortPaths.ilean.hash",
         "bytes": 16,
-        "sha256": "a5f845737ea7ec1431be334f385c6e509defb446156e37b0f771480f8d4840d1"
+        "sha256": "68e9a9d028a33f694d730c2b3cd81a2275012d89e37c703050fd3859d17c89db"
       },
       {
         "path": "concepts/lib/Lax552819/PortPaths.olean",
         "bytes": 1256320,
-        "sha256": "867cd3aa334ca6d0c52307756f768e6521e947762d820ff71ea2a88fb8cc5960"
+        "sha256": "fbc6fba0a95aea347b7526b86ef48852c4dd6772238490586128ecca3a39969d"
       },
       {
         "path": "concepts/lib/Lax552819/PortPaths.olean.hash",
         "bytes": 16,
-        "sha256": "5c3ca94652fe8fb44ea64ef565442192c6a1f25f70849313efc2d05483ac80b4"
+        "sha256": "878f74d6d42db43331078085f3edf1d68cefe83f194eeab934e2d38e1c446bff"
       },
       {
         "path": "concepts/lib/Lax552819/PortPaths.trace",
         "bytes": 2594,
-        "sha256": "9a89478e664ff96930dce973e0e0992009026cc032c88b39cdd627339d3ee58b"
+        "sha256": "e41b96c76f6fc57063c2bbf2eaef767ede7def71a40e07dafd45bca87857271b"
       },
       {
         "path": "concepts/lib/Lax552819/PortPhysical.ilean",
@@ -8333,7 +8333,7 @@
       {
         "path": "concepts/lib/Lax552819/PortPositive.trace",
         "bytes": 2604,
-        "sha256": "f6220dc7e71850fad43f215038d0ddbfb31e7f42ba400a3d32a11bb7e9565891"
+        "sha256": "a84cbaf84c24bc96db9d7fe6cd02747aea86396e874b38af1d2080083bd94199"
       },
       {
         "path": "concepts/lib/Lax552819/PortProgram.ilean",
@@ -8358,7 +8358,7 @@
       {
         "path": "concepts/lib/Lax552819/PortProgram.trace",
         "bytes": 2739,
-        "sha256": "908d49f6f19bcd1391bfd5ac3e8ff089492ef8e2f3f29aa28e82843509c4e2b9"
+        "sha256": "e8d087e3c2f2dd2b996862b4b0221b638f062349db90c7bb5fa239fb1d511957"
       },
       {
         "path": "concepts/lib/Lax552819/PortRead.ilean",
@@ -8383,7 +8383,7 @@
       {
         "path": "concepts/lib/Lax552819/PortRead.trace",
         "bytes": 2718,
-        "sha256": "1f23755c82879f6fe3a88c175046e8e6620d41413400e2edda244bec5289b500"
+        "sha256": "db76f0280213754c3433152c7cb2aac5dca82a114146eb9c8f806cfc4279619a"
       },
       {
         "path": "concepts/lib/Lax552819/PortSchedules.ilean",
@@ -8408,7 +8408,7 @@
       {
         "path": "concepts/lib/Lax552819/PortSchedules.trace",
         "bytes": 2622,
-        "sha256": "87e48d522b2e7c7e0b11b4fc3afb8365bf6f5c7bfd7aed1cdd9190a1947dcaec"
+        "sha256": "49d8deb4e9439bbe961839e0c0bbbfdcc3cfb1bb353d72545c2b92e39e9481a7"
       },
       {
         "path": "concepts/lib/Lax552819/PortSize.ilean",
@@ -8433,7 +8433,7 @@
       {
         "path": "concepts/lib/Lax552819/PortSize.trace",
         "bytes": 2587,
-        "sha256": "0eebc53df95c9adc2abb0fa742d83b2ed88633f4b3c666932fc786516584ef28"
+        "sha256": "85ef3fbb4651eae70389cbeb88971eb6cf12b63ccaf79f7bf27a9361aa7a3d45"
       },
       {
         "path": "concepts/lib/Lax552819/PortTrees.ilean",
@@ -8483,7 +8483,7 @@
       {
         "path": "concepts/lib/Lax552819/PortWindows.trace",
         "bytes": 2595,
-        "sha256": "ea748a3a536e5e56d5ade8bf6f9136c059b96c5745040e9f4aef83186801ef3d"
+        "sha256": "fceaecad5da35688a8ec430cd79b020bc675fa07f7f73d90f84a6dc84b2c754b"
       },
       {
         "path": "concepts/lib/Lax552819/Precedence.ilean",
@@ -8558,7 +8558,7 @@
       {
         "path": "concepts/lib/Lax552819/RadiusFinish.trace",
         "bytes": 2924,
-        "sha256": "7a4ab49b5140f13f37dabc01c8c84f0f1de56064ff5cdb61c4465a9b7cc6665a"
+        "sha256": "c56eb8597558ca16a8c8ae9608fe26605d7449eabc06a244a3b4a7a1dbfc7061"
       },
       {
         "path": "concepts/lib/Lax552819/RawRegions.ilean",
@@ -8583,7 +8583,7 @@
       {
         "path": "concepts/lib/Lax552819/RawRegions.trace",
         "bytes": 2732,
-        "sha256": "ec8a0bdbaad20d08a397757d2a6ec6ef90783ad531436b664a2b8a05870692fc"
+        "sha256": "9ef4e4ee116b169fc1f7e8334d352ec0c4304d0f5895849bfacff0c98c2f3835"
       },
       {
         "path": "concepts/lib/Lax552819/RawRoutes.ilean",
@@ -8608,7 +8608,7 @@
       {
         "path": "concepts/lib/Lax552819/RawRoutes.trace",
         "bytes": 2594,
-        "sha256": "562883e04ef973e3212a1f78e9e1dfafeef43f16b3cd21ca17e849bada7df698"
+        "sha256": "ce8acd953704ac9052665df09d0f7cfc3df895c84a839f6ac1c621eb4b331038"
       },
       {
         "path": "concepts/lib/Lax552819/RawStart.ilean",
@@ -8633,7 +8633,7 @@
       {
         "path": "concepts/lib/Lax552819/RawStart.trace",
         "bytes": 2735,
-        "sha256": "c81263c13aa5934e35c34bee89e8876ae39646e75efc0032f43f1e3a8a9cdcab"
+        "sha256": "d120162b5c3e762d358e796e1d3737aafa4305ca44430f2ccfcb9cb07373f944"
       },
       {
         "path": "concepts/lib/Lax552819/ReadyBalls.ilean",
@@ -8658,7 +8658,7 @@
       {
         "path": "concepts/lib/Lax552819/ReadyBalls.trace",
         "bytes": 2749,
-        "sha256": "ad41e0ec7888601dd8f8611b6ca0a971d33bcff8a46ceca44d5714b48545ec72"
+        "sha256": "449ec864bf5835bc1916b359f6f989460e5cc85d50d6139d84b5d4b521a86ae6"
       },
       {
         "path": "concepts/lib/Lax552819/RedSupport.ilean",
@@ -8708,7 +8708,7 @@
       {
         "path": "concepts/lib/Lax552819/RelayCompression.trace",
         "bytes": 2634,
-        "sha256": "bc86edf0bdc527f8e86576594cdafa16a21aaf77404c93095f29de3140f0390a"
+        "sha256": "bec1e48f906af34e62f69904d611a86c31c286f3e95917c70d426278784706fb"
       },
       {
         "path": "concepts/lib/Lax552819/RestorationBalls.ilean",
@@ -8808,7 +8808,7 @@
       {
         "path": "concepts/lib/Lax552819/RouteRadius.trace",
         "bytes": 2754,
-        "sha256": "41797d8a0f1ccba64c9c4ca5a82bccec50872e696d5260112c2bfa190012dd83"
+        "sha256": "7a9e6b48b34861e1527ad37512f84dcf1281c3a9f5d6f4cd359405802649f0ea"
       },
       {
         "path": "concepts/lib/Lax552819/SATGrid.ilean",
@@ -8858,7 +8858,7 @@
       {
         "path": "concepts/lib/Lax552819/SerialDelivery.trace",
         "bytes": 2637,
-        "sha256": "2b9620fefd703f794328a50ec9798292b8fb28fcc0390f117f5c7d13901b73f0"
+        "sha256": "594d77ffa6579df43ee4402efee2fdfb8b72a23229fbe5115232d22badfc94b0"
       },
       {
         "path": "concepts/lib/Lax552819/SharpCore.ilean",
@@ -8883,7 +8883,7 @@
       {
         "path": "concepts/lib/Lax552819/SharpCore.trace",
         "bytes": 2901,
-        "sha256": "c98672a2204fb785b2facc310d71c2a3a4abc89291d2c46c2a3247ce4dad4d8d"
+        "sha256": "28ee1567a1091df4765d76cc27dd99333766425bb88a8a9e19d3aca9dfccf65c"
       },
       {
         "path": "concepts/lib/Lax552819/SweepMass.ilean",
@@ -8908,7 +8908,7 @@
       {
         "path": "concepts/lib/Lax552819/SweepMass.trace",
         "bytes": 2757,
-        "sha256": "e2b676e680b46af1efd206e6f99eb1e019f1ba81e8b321c4d5074458f8214d82"
+        "sha256": "8e2c1a63b3df0914e80b1198571efe6d3acffaea5237f5ba83b9dc4c61a2079b"
       },
       {
         "path": "concepts/lib/Lax552819/SweepRadius.ilean",
@@ -8933,7 +8933,7 @@
       {
         "path": "concepts/lib/Lax552819/SweepRadius.trace",
         "bytes": 2889,
-        "sha256": "1739044b0bae7e5e5abb955ae51c98233ab90bea0f27f9bd9129a3b8b48de82a"
+        "sha256": "ff021b4d85c4e82a2202ae3e3e4d4be085bdf5ff1b91ace6c13454b626f00b4f"
       },
       {
         "path": "concepts/lib/Lax552819/SweepTrace.ilean",
@@ -8958,7 +8958,7 @@
       {
         "path": "concepts/lib/Lax552819/SweepTrace.trace",
         "bytes": 2588,
-        "sha256": "3467e86085fd2b20d55cbd0ae0f7872c46ca4ee1deafeae3a8c5b6c086731ab3"
+        "sha256": "5ae1c420d5364ed53ce163659a5a5abcc871f098d7596a5359b1b614bf43406e"
       },
       {
         "path": "concepts/lib/Lax552819/TheoremA.ilean",
@@ -9108,7 +9108,7 @@
       {
         "path": "concepts/lib/Lax552819/VariableDelivery.trace",
         "bytes": 2793,
-        "sha256": "b003186b4cebeb08cb7be6fb4f7207f281f370a505132dd7b6b797169136bd08"
+        "sha256": "e0ee48212c3400258922c4deac63d7dbf8f3a37caf611759f65e47e985564fab"
       },
       {
         "path": "concepts/lib/Lax552819/VariableEnds.ilean",
@@ -9133,7 +9133,7 @@
       {
         "path": "concepts/lib/Lax552819/VariableEnds.trace",
         "bytes": 2602,
-        "sha256": "799f1fd6477781977650bf541652c9fc1974ea9e9a61980e0cc75853c45ede70"
+        "sha256": "ed262f0da3c2af3917d7c2382e0ae0cec2b48fc17477ec2340add4aaaf9f3e1e"
       },
       {
         "path": "concepts/lib/Lax552819/VariableHistory.ilean",
@@ -9158,7 +9158,7 @@
       {
         "path": "concepts/lib/Lax552819/VariableHistory.trace",
         "bytes": 2794,
-        "sha256": "523ef3c011d1f6faa903e6a1d51b12c9124e3918ed6c4dd707867e6fafe37902"
+        "sha256": "2b460330002fb6f313927ef527bd93f7a5d8449cfd33261500a0897964e8badb"
       },
       {
         "path": "concepts/lib/Lax552819/VariableHubs.ilean",
@@ -9183,7 +9183,7 @@
       {
         "path": "concepts/lib/Lax552819/VariableHubs.trace",
         "bytes": 2615,
-        "sha256": "a3c1bd8064dc06f772b7081eab53ea26abd87e0734748de15dd28406e17dc12a"
+        "sha256": "3a0690ebd709f64bc3337f2f827bf5b4bb4dafa1cec64015b06adb7db870568b"
       },
       {
         "path": "concepts/lib/Lax552819/VariableJoin.ilean",
@@ -9208,7 +9208,7 @@
       {
         "path": "concepts/lib/Lax552819/VariableJoin.trace",
         "bytes": 2617,
-        "sha256": "c24a708687a8351245401ee63ed12aee1756ba81e38e550e230f2c0685bc8be6"
+        "sha256": "dbf4f9b9644222ecc742e678eb0ea11995801932d2807a9a365d1c2d218fceb0"
       },
       {
         "path": "concepts/lib/Lax552819/VariableRounds.ilean",
@@ -9233,7 +9233,7 @@
       {
         "path": "concepts/lib/Lax552819/VariableRounds.trace",
         "bytes": 2775,
-        "sha256": "a40ade97f34f391451e5c54f725164afede1e7641b1886d3beb24edc11654716"
+        "sha256": "48ef0ca840d26529e3f1d4cb0bf07d03a79aa18cd09def6d6139a25b39be25c8"
       },
       {
         "path": "concepts/lib/Lax552819/VariableSpine.ilean",
@@ -9258,7 +9258,7 @@
       {
         "path": "concepts/lib/Lax552819/VariableSpine.trace",
         "bytes": 2630,
-        "sha256": "716026527b11792af121931dd081807160fc9f95c449b9e7c95d930903ad1222"
+        "sha256": "8f6401359318e0ce718b7033cb40ffc5cd81d71d0fafcfe4b49ec5f8a5f3e565"
       },
       {
         "path": "concepts/lib/Lax552819/Widths.ilean",
@@ -9333,7 +9333,7 @@
       {
         "path": "concepts/lib/Lax552819/WireBanks.trace",
         "bytes": 2602,
-        "sha256": "75ffb8c7db677d1892cfa8e532671632c6ea324e8e73b80d181bdb778a1dba1b"
+        "sha256": "f88cdb5de910032d93779fbe0cef3f69b7b366bd07d78388bf4b22ea5dd33766"
       },
       {
         "path": "concepts/lib/Lax552819.ilean",
@@ -9358,7 +9358,7 @@
       {
         "path": "concepts/lib/Lax552819.trace",
         "bytes": 19645,
-        "sha256": "251871a9a0ac32c5442e77906ed8f31d251a54646a67f4a7091a3d080ce5af78"
+        "sha256": "ffae0732a8049dce098bf94112025aa4cd920dc7fa65cdc7ba01dc64ed6f939b"
       },
       {
         "path": "concepts/package/lake-manifest.json",
@@ -9557,8 +9557,8 @@
       },
       {
         "path": "concepts/package/Lax552819/GridSpatial.lean",
-        "bytes": 5429,
-        "sha256": "bd8f5f613e973e4a5adb4f6e93481ea7434c7483779fc6eac734fde54e661071"
+        "bytes": 5463,
+        "sha256": "acc532ceb1d1221fafb5b37071d243fef63bb30df35aaa280da99fe97c6f868b"
       },
       {
         "path": "concepts/package/Lax552819/GridStrips.lean",
@@ -9727,8 +9727,8 @@
       },
       {
         "path": "concepts/package/Lax552819/PortPaths.lean",
-        "bytes": 3772,
-        "sha256": "8707af391ce6028c854abc512b3fb765a1c20fa72974b9c0a11b8a822ff69ea5"
+        "bytes": 3805,
+        "sha256": "6c21a9873b7c08ffb55543c27cc33997d9932dbd35c1d75228fb5d647b257d99"
       },
       {
         "path": "concepts/package/Lax552819/PortPhysical.lean",
@@ -12323,7 +12323,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/CompletionWindows.trace",
         "bytes": 6845,
-        "sha256": "7b9cea5dbb15095ceb3092f7c90333b1c896e07be1e0a5ae061e3b383830bee5"
+        "sha256": "d1563130943fbf8452f51632d1fc0add2a4e256bcd706d4d22a08c5d3a921aa4"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/Complexity.ilean",
@@ -12523,7 +12523,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/FinishSignals/Coordinates.trace",
         "bytes": 4752,
-        "sha256": "3ae2530e9043d7098cd6aac02d85b2ad19df77bdc237dcaa0acaf52919c2115b"
+        "sha256": "752116c33e4009b0be2872705b241322e596685709dc08a8c7a8ac7fd92f5186"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/FinishSignals/Formula.ilean",
@@ -12548,7 +12548,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/FinishSignals/Formula.trace",
         "bytes": 3525,
-        "sha256": "dedd1b704a9d50dfa355d2b5b7d3187ebf53805a3e1377fdd8a358581cf8fded"
+        "sha256": "42ffa19a282a7db8dccc0c12d8a42f1b850f912ec691322e667649d06929a086"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/FinishSignals/Signals.ilean",
@@ -12573,7 +12573,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/FinishSignals/Signals.trace",
         "bytes": 4490,
-        "sha256": "40c4afbb41cbf57f140290aaff4fb2c6d7bf39ee00a211bd0f0771c5bf52bd5d"
+        "sha256": "7dea76a3ff33cf9fa64d2fe68e1a458a7d11df91162a02c2d8d2e7d25d7daa90"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/FinishSignals.ilean",
@@ -12598,7 +12598,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/FinishSignals.trace",
         "bytes": 4727,
-        "sha256": "2c9bd616f2679275a7f799f686f372d9357c8230a59416bc1d6fb19c378f649a"
+        "sha256": "849903057222937d8fe9a9bc8b8f6e306139b9be4a40698601bb2ce430881f69"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/FiniteRadius.ilean",
@@ -12648,7 +12648,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/ForestOrder.trace",
         "bytes": 5037,
-        "sha256": "a1d4d49460ec1d419ab506c43d123b91ca4e5631ddf484704fe036cc02e83dc8"
+        "sha256": "063cf24db42e1a0f2baf65032b5b8d5d91279f9854640383f137ef4c16503632"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/FormulaFan.ilean",
@@ -12673,7 +12673,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/FormulaFan.trace",
         "bytes": 5201,
-        "sha256": "4b3547868ffadc70511203c99866639407f88612c01dded085b6d9185738788d"
+        "sha256": "c22adb4e4e6f53ef49709dc2c5e68aade74b3a239003e32b9ba823e4b827cc42"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/ForwardCompletion.ilean",
@@ -12698,7 +12698,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/ForwardCompletion.trace",
         "bytes": 3636,
-        "sha256": "f825acc8450c36f16f3eb4b013f9e5a2f181bb8c848190f1035f9318343ae098"
+        "sha256": "38857d55fc0101efc9dd379470aebbca4560b779af8c742a6cfb786e387f2758"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/GameAccess.ilean",
@@ -12748,7 +12748,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/GateReduction.trace",
         "bytes": 3583,
-        "sha256": "dc08cbb2581ed861e38903db9015310a7e6181b8af068b58ebfdf477bb8d45d2"
+        "sha256": "ae0bf7d1940d6a787ef00c2d484369cb4d80e7613bac58153d0b2b1e65562d97"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/GraphOrder.ilean",
@@ -13373,7 +13373,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/GridSchedule.trace",
         "bytes": 3550,
-        "sha256": "d2d9b57e5699a27cb312198d67b61111835ffd5c99e89dd5e3383c0bfebf9882"
+        "sha256": "3f11a5d8ba4ae93b06500b489e47de27fb9a3e548f59c37eeb8482a763fbdcc0"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/GridSnapshot.ilean",
@@ -13423,7 +13423,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/GridSpatial.trace",
         "bytes": 3432,
-        "sha256": "e8fb71f76b7cb4ff373a17c771f287dfac34974d57c24095244f96aaba7e333a"
+        "sha256": "37445bdeecefa31a95221c0b13fe1b2583dc3f1b69fbe887189a60fc680d7274"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/GridSpatialCoarse.ilean",
@@ -13448,7 +13448,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/GridSpatialCoarse.trace",
         "bytes": 3190,
-        "sha256": "53e467af2c7568509c8d7f61a5b802cd7b1be3a578b8370fb5d00e07cf785184"
+        "sha256": "e246c9fcb65383865043de2ca39d9bafc1540f81d68a5e8a7955251ad68a56c1"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/GridSpatialCross.ilean",
@@ -13473,7 +13473,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/GridSpatialCross.trace",
         "bytes": 3029,
-        "sha256": "10a6beab107b0bc5253490ca34763dcfdcf94a26dce4a367c5759625f2fbd3c2"
+        "sha256": "dfcc3f3bfbf79c62c1d0edec446877d2cb5890f84adb85b6ca95758a52ab6381"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/GridSpatialSchedule.ilean",
@@ -13498,7 +13498,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/GridSpatialSchedule.trace",
         "bytes": 3291,
-        "sha256": "27622835686771a899b5f9feb9ac93cfe8f8df7ea5e6f6023e07f41e41dd812d"
+        "sha256": "801e82ebbed0a4f1fca3ff1306d9b57b353d84cc3a74e14b943f077dd1e7aeb7"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/GridSpatialStart.ilean",
@@ -13523,7 +13523,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/GridSpatialStart.trace",
         "bytes": 3183,
-        "sha256": "90e1a6d06537207916e212332e935e1722356069fef0f6baa798d154939099e4"
+        "sha256": "6ae4fe159783a27bc3657d470966879507ec4c47c01c05f91e2f2532b3510ad7"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/GridStrips.ilean",
@@ -13623,7 +13623,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/InputArms.trace",
         "bytes": 3773,
-        "sha256": "f0cdfc5fad2f5f31cfe69664f7bb9983abefcc5697bf154276718cd0c44e9439"
+        "sha256": "828416ca7fa20b5518dc11833adc4cadbecbc0e18316ca5b00627796e2c90a0e"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/InterleavedDelivery/HoldChain.ilean",
@@ -13648,7 +13648,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/InterleavedDelivery/HoldChain.trace",
         "bytes": 4746,
-        "sha256": "c80fb7c6b84b1ddbea6597a3b4fa24dfaa4b40ac2da784d97b13d0a269085f2d"
+        "sha256": "d97d10a81c7ee6b0d968e966972b8c5e818e237ba1a39b3c7644f82aceb363c4"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/InterleavedDelivery.ilean",
@@ -13673,7 +13673,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/InterleavedDelivery.trace",
         "bytes": 8728,
-        "sha256": "f22d419dab1e09033f8ff965c69f33dc706773fad6f76dea0f45788ed2dd7b61"
+        "sha256": "42258cbeb504aa5592c48608fb0af5925d6970cff600dd3613a43882edcbb2c4"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/LabelRelease.ilean",
@@ -13698,7 +13698,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/LabelRelease.trace",
         "bytes": 5834,
-        "sha256": "f1f5342c539c59da2a2330bda945dcb2c4ec609782d6a69755b55a1e83cf3455"
+        "sha256": "cf32461713654e58d0e19abc1f5a9c49633f7ea666bfbc211c3f3523bffbcdee"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/LabelSteps.ilean",
@@ -13898,7 +13898,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/OrderedStage.trace",
         "bytes": 5708,
-        "sha256": "6cf72b4ce2f36db2246e4dd41127ee3fceb37f0968d1134d583f615a14bd9200"
+        "sha256": "e17c3ef88141e4c4851ed7f0c153e189c062770efb8b27265c2bc7d9eb166aea"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PackRadius.ilean",
@@ -13923,7 +13923,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PackRadius.trace",
         "bytes": 3135,
-        "sha256": "45b1cf2ff02657ed3fffe4b1403c1415d4b820ebac5f68a09dc7630d90d71d9f"
+        "sha256": "f43c2170f768c83a0f0937bc2ba66226c0c3641001678bf5357b8f734d5d1763"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/Padding.ilean",
@@ -13973,7 +13973,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PinWindows.trace",
         "bytes": 3114,
-        "sha256": "97ec72e0178972cdca3e8164563097050b38fdbf0c65a058116eb7766b80e645"
+        "sha256": "bdf91307edd8482463c0e6b88ae5d6eb25342abfcfcec482563eb74c58453f9c"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortActivation.ilean",
@@ -13998,7 +13998,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortActivation.trace",
         "bytes": 3126,
-        "sha256": "3e0217e23e2b9d8830974111f20abe57ad002372017a25713bc6b85c268d3311"
+        "sha256": "2b106c6ca62259d9241c73096ec1b1a10183cc9d5380f7db374186210ce967be"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortAssembly.ilean",
@@ -14023,7 +14023,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortAssembly.trace",
         "bytes": 3108,
-        "sha256": "0ac309a9d73845072f83c132c3e9a7ce6bd96514a4d1b3a88b4a9a3be57bc42e"
+        "sha256": "e55b48bb758d3c00916e90d49fa9e56dc18a4c1a59f310d7aca36c148e1b00ad"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortCatalog.ilean",
@@ -14073,7 +14073,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortCatalogTime.trace",
         "bytes": 3298,
-        "sha256": "1e496ec45c8d6ec54e3d182ff87f44cb17a18364350e431c483cf8164e09eb7a"
+        "sha256": "d42cb502b16d28bb73d2735035cd91f94c9a5c8e39e30067d42e3fd62a7fb416"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortCircuit.ilean",
@@ -14123,7 +14123,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortClock/BankPhases.trace",
         "bytes": 4289,
-        "sha256": "57e979b115ad4adbdd7e1a7a5e7d0e664443f90cf518241e1175c8ad4eb36c21"
+        "sha256": "8011f923f6f8a78fd41e6b26b202b76e79c0c212e5581da365702b8d01dd9551"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortClock/Coordinates.ilean",
@@ -14148,7 +14148,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortClock/Coordinates.trace",
         "bytes": 3394,
-        "sha256": "9904f9c82210ff3dba37ded275c8bc7ae89f69be37e56cbfbc2bbb42ee32eb2e"
+        "sha256": "9cc4875e1444cf34903dd95034b67b2260062f927a2226ea62a31835da780a69"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortClock/Fields.ilean",
@@ -14173,7 +14173,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortClock/Fields.trace",
         "bytes": 3573,
-        "sha256": "0dda4eb68615b4a6c8ab2aa66c6f41002b2107ea86e041c739445dfff3dae5bf"
+        "sha256": "39d6379d3573bed0745b6f8eb1531a04dece1c0ab5c1899d3a84a5157eec26fd"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortClock/LabelTape.ilean",
@@ -14198,7 +14198,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortClock/LabelTape.trace",
         "bytes": 3693,
-        "sha256": "4770ff64d1512f69574bb26906c3791d6ec6ee9fe7b8dfe7817eb8c6b00e486c"
+        "sha256": "346ab341807c34f4eaba6a4093d057d7b2050d730fb017c939405a1cc3b70aeb"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortClock/Numbered.ilean",
@@ -14223,7 +14223,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortClock/Numbered.trace",
         "bytes": 3631,
-        "sha256": "cec625eb56ad0451ba2f2b63bf5a8ba90ceae578d960332b296448e5967e923b"
+        "sha256": "0e99e5a8f25d406077e3b0184da94659968ab63fec3c45594fc1110e5ee50c87"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortClock/Writer.ilean",
@@ -14248,7 +14248,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortClock/Writer.trace",
         "bytes": 3033,
-        "sha256": "d69a2d85ff56ea28222df01e929bc5caf9bbc79cc0079258d5a429681113900d"
+        "sha256": "ac40bda7bd449c08a559fb20d741dbd04c8cb1e90d841b28101a199323d5d6ee"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortClock.ilean",
@@ -14273,7 +14273,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortClock.trace",
         "bytes": 3124,
-        "sha256": "cbc991b6163d6612d8c304a8d5f782dc50edeb2fc85df417a4cc2459eed98f49"
+        "sha256": "a560b4ae8abb98379932fceaa3dfd4145d900af49040195e47d8427972f2baf7"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortCoarse.ilean",
@@ -14298,7 +14298,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortCoarse.trace",
         "bytes": 5491,
-        "sha256": "3b01b13324965e3f6dc94d137774c95c7524deac977d963b983433bd02c07468"
+        "sha256": "568bedfc4bde19936ab6b4df974ef13acc905fc6e5c74f98c9788bdf77ac9188"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortCore.ilean",
@@ -14323,7 +14323,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortCore.trace",
         "bytes": 5280,
-        "sha256": "3990f147430bd04eca5da5a17f028d506d597f957a3ecccea92676d78b3b6e25"
+        "sha256": "3db1197d8befbb41b076ddb07267a13f3703c9efe37934fe0443259fa35c45c8"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortEvents.ilean",
@@ -14398,7 +14398,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortForward.trace",
         "bytes": 3436,
-        "sha256": "cac89d1d07fd5275aa39d72b49469acb1a62d520175ac7238309677fe44528a7"
+        "sha256": "835ea0fdb470151b73e0d8e48f3ceedb9cd3c4e7942e078038df3dfc64372b05"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortGraphReader/Coordinates.ilean",
@@ -14423,7 +14423,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortGraphReader/Coordinates.trace",
         "bytes": 3136,
-        "sha256": "263497afda998867b87574aa29546bc198e9ff268dfc33fba3e30e14e38f3b00"
+        "sha256": "2d5d26dac05f1feacf305bc8b7e8d56c0fa41e68d42ebaf63599a22c986bc48d"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortGraphReader/Edges.ilean",
@@ -14448,7 +14448,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortGraphReader/Edges.trace",
         "bytes": 3089,
-        "sha256": "a242b8c0403faa1ff6a944dacacf4035a4cab6c7fb51d25318e0f71466c2b873"
+        "sha256": "4fc4cc2cbbdebe969044d8eb832bf0dbd2c403748a92c0b648d9c145ba4e8a37"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortGraphReader/NumericCases.ilean",
@@ -14473,7 +14473,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortGraphReader/NumericCases.trace",
         "bytes": 3234,
-        "sha256": "524c34d6b6ecb6d0452e5a13f8abebd5d1fd282cd12a432c3370ef36819a1e55"
+        "sha256": "9f780d9dbbd63f34fe62673e5f7113c340c631ea0026dcfc1f971f175e0e01f0"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortGraphReader.ilean",
@@ -14498,7 +14498,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortGraphReader.trace",
         "bytes": 3195,
-        "sha256": "75f0ecdc7901150cab83dee37133c501a6cfb37b1dae9bba9a3cf1d0266ff9bf"
+        "sha256": "6edf6fc362cc5a8f49f0945bc269f068edc0876bcb22ad09ee8f1dc8cccfe2e0"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortIncidence.ilean",
@@ -14523,7 +14523,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortIncidence.trace",
         "bytes": 3447,
-        "sha256": "92d6e28471d868d9feda3e10c79fd18f8d8d1b5420f25f4aca2bd0e5bda9fe1a"
+        "sha256": "05d3e5068b711b14481f7dd95a4b87ff26356622b958bf3fab88eb4354c464a3"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortIndex.ilean",
@@ -14548,7 +14548,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortIndex.trace",
         "bytes": 3398,
-        "sha256": "abb5f647f24946b3369fab7378f82699a67bd5fa1ddbef1ebf781d0195a4264c"
+        "sha256": "66e6429e5e003c93141b3eb2e74356e2d8f023f772d33a5e406d44c8742c7559"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortLocal.ilean",
@@ -14573,7 +14573,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortLocal.trace",
         "bytes": 3074,
-        "sha256": "fe9d7e03796233e0345699decf0c530c31eb2fef96fee72be12e8c4402566eab"
+        "sha256": "7b1b83690528520145905c3c419addcb3282f872a2699b5e98eb24a3889c598a"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortNumber.ilean",
@@ -14598,7 +14598,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortNumber.trace",
         "bytes": 3250,
-        "sha256": "15033a0ace3f71a5e3f606f13641da68cfeb5af45ed395a83bd1c468113018be"
+        "sha256": "0678da81f9a46a2a7af7e6900e98e8aa7cb79fb696b3a3e96bfc08e95527ecdf"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortParents.ilean",
@@ -14623,7 +14623,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortParents.trace",
         "bytes": 3092,
-        "sha256": "ee72b0532dda4cef690afa53b7d1ed9bfb1e0c112e0d16dc40b05da99495fa81"
+        "sha256": "27848e7a2cfd01c5927615cae364e18c0b7339e100d17573530e9ecdbd14218e"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortPaths.ilean",
@@ -14648,7 +14648,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortPaths.trace",
         "bytes": 3074,
-        "sha256": "c5bb6ef049bb89e1c9ede3675657b70e937640c1d8451d5fcc5393c75a93df85"
+        "sha256": "78a4d01a72d0e7eca204b1e77d4e22caec0a1005e4cbc60bc5512f9d2331c338"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortPhysical.ilean",
@@ -14698,7 +14698,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortPositive.trace",
         "bytes": 3491,
-        "sha256": "c807d0afe9f4892f9a0ef00bd0bd9886a9c8f4ebd6191bbf9ec4b331312ca07b"
+        "sha256": "ae81cbd839472629e787d33122a5ec02148e890c7b0231e41f0989ac8555a27f"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortProgram.ilean",
@@ -14723,7 +14723,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortProgram.trace",
         "bytes": 3092,
-        "sha256": "1f111d336ef78f8b62611d31dfd439d527543034685dc0d8c0f2308aead0154c"
+        "sha256": "ccf2d46c5cd24e8b9b83a195fe0b340454b55cbe21355d0288d8512b12074f5d"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortRead.ilean",
@@ -14748,7 +14748,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortRead.trace",
         "bytes": 3409,
-        "sha256": "8501bd7287f0c6edfa8374677ab5ef1ddd06b525619ad19d73df3f9e2fd5e329"
+        "sha256": "4cbed65afac44331cb72ff0ba7dcb8baf5551599f886faec1bc9c130d1f868ad"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortSchedules.ilean",
@@ -14773,7 +14773,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortSchedules.trace",
         "bytes": 3756,
-        "sha256": "2f7e2e12cabe04a916ac40e6dec0c2ab93258002d6059c61e9781375d2472c40"
+        "sha256": "94684b25cb6b128e4bc1f1389a602b53e19803c50b291e93b43bd31886295420"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortSize.ilean",
@@ -14798,7 +14798,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortSize.trace",
         "bytes": 3065,
-        "sha256": "c56471f9ca494a37e977f67d10a1b965ab348ef696eb4e853573762782cd61ae"
+        "sha256": "f1d7bd78c888b9306ef25f53991fbeafced352400cefefdff773623c2a958440"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortTrees.ilean",
@@ -14848,7 +14848,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortWindows/Frozen.trace",
         "bytes": 4671,
-        "sha256": "4a06e9b138d59125c1cd1f676d73711152c193036cb1d708f21d9bb2c0f4be48"
+        "sha256": "074487681f5dc13dca5f031846098bddb5cee89378c53116e303f3aaf8951a7f"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PortWindows.ilean",
@@ -14873,7 +14873,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PortWindows.trace",
         "bytes": 5383,
-        "sha256": "5e47cc18f23895d460a9e4ba507a51bd7bbe2cad9601b4b0bb642c17fc1420cb"
+        "sha256": "e1922ed806748caf4e667a6fc823f41a6ea3d1122a93852f1cbdac6ba55eea28"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/Precedence.ilean",
@@ -14923,7 +14923,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Between.trace",
         "bytes": 3969,
-        "sha256": "2088ab0512bb640c376a774f3cbe6072100025c2e439eae258449fdab40cef8f"
+        "sha256": "ea9cb4fb4470469553da7e3e43a7c2456cd2846c778e0d5694d726d6ca4375b5"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Edges.ilean",
@@ -14948,7 +14948,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Edges.trace",
         "bytes": 3046,
-        "sha256": "ddcb2aa31f0463e0f0cc8e3f944403e4bd89d8d5c4913e2894b7386eb1c417d1"
+        "sha256": "9667babb6b0e3f643da78dfd2278fef67b3f8eaf4daf4533dd2f241bcf161d83"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/First.ilean",
@@ -14973,7 +14973,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/First.trace",
         "bytes": 3379,
-        "sha256": "d3db2ac2531223c141bd094d9aacd3a08feab1e6a6767c4a6fe57f6b6619524b"
+        "sha256": "2f839ef7a8f58825f53ed3c8a80592bb85acdffda95fd28c51734d7b005d6a5e"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Growth.ilean",
@@ -14998,7 +14998,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Growth.trace",
         "bytes": 3207,
-        "sha256": "be21ee1d4d21abedaacdda900bf6048dcfc9b3cd2f38a401b4a3fc6a2c37d333"
+        "sha256": "55dd5be962c0d5e379a8cadee358898a1c056d334910cdd712f309dac724efb1"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Hub.ilean",
@@ -15023,7 +15023,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Hub.trace",
         "bytes": 3212,
-        "sha256": "5850fe79d8e9a46df62c1c37a427ad741705c39105713cb06b8a1ec4653ef64e"
+        "sha256": "8c7d5171f8cc0529cfe7b770dafa734b02b9b93fb659ecc6d0337969021ae004"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/HubPalette.ilean",
@@ -15048,7 +15048,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/HubPalette.trace",
         "bytes": 4058,
-        "sha256": "1024c2180f8b4a4e6b9ffd37dece139d1a304b43e1029d25cdde692e94a890d6"
+        "sha256": "9d7e02b5c8af739726275e5e5bcda3daf3c9035da04b3acf953602359ffecb5a"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Last.ilean",
@@ -15073,7 +15073,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Last.trace",
         "bytes": 3219,
-        "sha256": "3ad89b711d03fd99cf14aa6e801d5c53a4f05f3d12c218710caaa201c74c9f64"
+        "sha256": "c9eaa619030013844d2ba123494b05fe9d3ef2b26409a308ac6fe13e9532395f"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Map.ilean",
@@ -15098,7 +15098,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Map.trace",
         "bytes": 4776,
-        "sha256": "3919907e0ad77f1ab1d59837b1b43eb33fc320fd7b516b239ca92c63607e1362"
+        "sha256": "30379cdf1b9fb36f0b08dd873b3d4875d0d73dacd4690435d3e912f4d18cabaa"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Pack.ilean",
@@ -15123,7 +15123,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Pack.trace",
         "bytes": 3421,
-        "sha256": "2d721336d62886245fe4f3b5ab3b8b785c134c00caad28265663936b9ec573ac"
+        "sha256": "d50ae76037e7b323efd581276b4017729d156a74ae4fe854475a85131e279903"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Paint.ilean",
@@ -15148,7 +15148,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Paint.trace",
         "bytes": 6839,
-        "sha256": "855f4ec42763840d9e40fc7fa1f05d36fd27b2742cca478e2b5dea3d5645fc80"
+        "sha256": "fff46ca8df12a5eca66d23651c7170c663ab4a3de46da3112924d688c140a348"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Rounds.ilean",
@@ -15173,7 +15173,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Rounds.trace",
         "bytes": 3369,
-        "sha256": "cbf76cd35a2c869afa6f29449cb6fe555c3d5559fd683231069898f516ab35ba"
+        "sha256": "7ad791a52f6290130cfc389b8d03923c13230e231b1c43a20e1e98de2dadb32d"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/RouteMass.ilean",
@@ -15198,7 +15198,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/RouteMass.trace",
         "bytes": 3078,
-        "sha256": "f639b3e0cadf89ec64a99921a712b926ee46f06930c2fe125fd025009e0b5936"
+        "sha256": "b3da506ba00d30d28ee043dc667352b72d83dd77da4bd92b6760101d14106e62"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/RouteStage.ilean",
@@ -15223,7 +15223,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/RouteStage.trace",
         "bytes": 3272,
-        "sha256": "4000cce3cc3e803557c89cd28c916eb9f047da41a0dea0fff94d553a26a7007a"
+        "sha256": "68706a0647a89637ec58f895b897f51e2278b41e3b938adba0155b9d02f9cf74"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Settled.ilean",
@@ -15248,7 +15248,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Settled.trace",
         "bytes": 3419,
-        "sha256": "e88d3462834b504dfca73ddbcf7d0496a496349fab9cc82944dc71d3108a0141"
+        "sha256": "3d05985fe9c92bbe486cb9e306f647018ad737a0cbfdb4f35b75fa027eece956"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Transfer.ilean",
@@ -15273,7 +15273,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Transfer.trace",
         "bytes": 3524,
-        "sha256": "93517af0e8ff108e2d6924305024acf088b2ff96dd1863c9418596fbeaf928ec"
+        "sha256": "8b945e10e0b03ceafec91ca25eb1b45339de00941a2975813508a349c91eae4e"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Walk.ilean",
@@ -15298,7 +15298,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/Walk.trace",
         "bytes": 3206,
-        "sha256": "743c9d815b146b8485f9b7902c6fe1b4a949a2673bebc74a0f5fe5836806facc"
+        "sha256": "644fcc15e18bfb9c85e43491f31e04106b57bb215da284e328c48a48a89187aa"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/WirePalette.ilean",
@@ -15323,7 +15323,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/PrefixRadius/WirePalette.trace",
         "bytes": 4899,
-        "sha256": "7eb684e78cc6904c115cdff6ee86fbeaf499db6dc13c4905763bfcb9f2b24610"
+        "sha256": "96e8f07208993b8bf805349e9953ddfc5938a9d32cf489efa72dd12847702afe"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/ProjectionGames.ilean",
@@ -15373,7 +15373,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/RadiusFinish/Counts.trace",
         "bytes": 3063,
-        "sha256": "6cd213ef7d0259dd9c2370308d8bfad9b84eab8d7f6361ee0d7812017648755c"
+        "sha256": "f342a61b5e4dd60d2c817af0bb9df4fe18a010cead04cc447288f2241ffc8d58"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/RadiusFinish/Fold.ilean",
@@ -15398,7 +15398,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/RadiusFinish/Fold.trace",
         "bytes": 4367,
-        "sha256": "4704fca3c271fdf01277a34159cd0c77018661627399138433c10adc9f58754e"
+        "sha256": "827d470a179b259423af9f29fd9119d475169911526c30e73837b40a4c5ece97"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/RadiusFinish/Labels.ilean",
@@ -15423,7 +15423,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/RadiusFinish/Labels.trace",
         "bytes": 3684,
-        "sha256": "ba8892983deaf30b280464ae738e9dd5f82706f6c53b1f6db38031c755c1d483"
+        "sha256": "5779035ed019b1209442ba6f0a3095253dd74b5702b048ec3d7b4e32991ac2fb"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/RadiusFinish/Painting.ilean",
@@ -15448,7 +15448,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/RadiusFinish/Painting.trace",
         "bytes": 3989,
-        "sha256": "f16cd80286edac5f00db5afdeaeacaa8fe8216d98d50eee9321b0511fc4eb9bd"
+        "sha256": "80b9faa3a0834ad251dd47b1a6218d6710158fd74c24980e5f92e9f9e322c58c"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/RadiusFinish/Sequence.ilean",
@@ -15473,7 +15473,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/RadiusFinish/Sequence.trace",
         "bytes": 3553,
-        "sha256": "73556071d61e0eccf801251e8a0e02675cae8bf22ff0049179c23f402d294f22"
+        "sha256": "becb1c27ea6dc7dcbec313f7293c2b424aa78dbab308adf0cb7881abad9e667f"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/RadiusFinish.ilean",
@@ -15498,7 +15498,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/RadiusFinish.trace",
         "bytes": 3174,
-        "sha256": "87a55388c82a2171134d8e083490a6cedb0a3cc295b2b212737038fdb425a9c7"
+        "sha256": "ae1f4a18c470ea8d2c86e58066cd952b09941b7fc6dccacd001aa8f12709d81d"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/RadiusNumber.ilean",
@@ -15523,7 +15523,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/RadiusNumber.trace",
         "bytes": 4697,
-        "sha256": "2549c4f17e327ec48a316a7b63834f5b5aa02bd570bbd12a248a429f792f35b5"
+        "sha256": "abafa61a17a7eb526b65054f08aea45e8e46dc39d8e371ab22418d64c8aa05c7"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/RawRegions.ilean",
@@ -15548,7 +15548,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/RawRegions.trace",
         "bytes": 4549,
-        "sha256": "a96bf749d242e89e12a0b7e42a05336e0afe452b0257c257b2723047368680f2"
+        "sha256": "f8aea228d4fa1818fc93e8ca8c87db0a12e31c643411a310044765257d5f5add"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/RawRoutes.ilean",
@@ -15573,7 +15573,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/RawRoutes.trace",
         "bytes": 6524,
-        "sha256": "f54f2d1dfd9ce0f211396d66653688461c807a7c22fb87333a84f0c7779a8976"
+        "sha256": "6b16372d02b1ad940ef89474947bc5338dc1953ac66e878b13de0c65ca96fcd7"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/RawStart.ilean",
@@ -15598,7 +15598,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/RawStart.trace",
         "bytes": 3401,
-        "sha256": "4e7714c29d25e82fc5ef2c4772a738f7aff1c45527fef18a143162226f870486"
+        "sha256": "5603c0dc341f0ac658244dcd74db3349797f299310875d712bcf8ece9114d747"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/ReadyBalls/Between.ilean",
@@ -15623,7 +15623,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/ReadyBalls/Between.trace",
         "bytes": 5825,
-        "sha256": "3936b1b72a96a9084c32000465b58de0e2907eeb1973a80702b41cc6304d13d9"
+        "sha256": "fac370717de7dc95f39707ab1d694774fc325391015cc5740f1182d4a3f961dc"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/ReadyBalls/Edges.ilean",
@@ -15648,7 +15648,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/ReadyBalls/Edges.trace",
         "bytes": 4273,
-        "sha256": "e9fd82a6a9fa49e9021b3c875312a27d665816cb60a6d2aee721afa6ae50fb8e"
+        "sha256": "b52bebc892a41d9fa64768960fe394bcd7b6e63b205f4bb32e752104003cd4b8"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/ReadyBalls/Ends.ilean",
@@ -15673,7 +15673,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/ReadyBalls/Ends.trace",
         "bytes": 4231,
-        "sha256": "e4c4c5750ef3e778e650ef29a257f97b0a91513c5cb51b33667f727f431bd2bd"
+        "sha256": "8fdedfe1586c386c68a15d233ed10a430d8ecf0974178378d0f2dc17c714b924"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/ReadyBalls/Line.ilean",
@@ -15698,7 +15698,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/ReadyBalls/Line.trace",
         "bytes": 8215,
-        "sha256": "46bbb9f0cec99b713eadf7bc6f97d939ffb5a0a999ea4057d06ebe1e4110df79"
+        "sha256": "79905f02c6abd98fc5289e6ac023fbde9b4a4d41386aeda297668afe2e39800d"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/ReadyBalls/Radius.ilean",
@@ -15723,7 +15723,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/ReadyBalls/Radius.trace",
         "bytes": 3846,
-        "sha256": "63a7b8d818780037a9b4fe6241095c7d2493ad799e2dddb4d308d95eeb932651"
+        "sha256": "161876bba00895039c3da7ed297262b477531d8367c31d6ec53592891e325b04"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/ReadyBalls/Shape.ilean",
@@ -15748,7 +15748,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/ReadyBalls/Shape.trace",
         "bytes": 5236,
-        "sha256": "e1dd6bbf637567103bc0699279f9138ac17c85681deb3334327f8c6c50ea9f7c"
+        "sha256": "81fce9ebb01d4b06105789e3f882d7289f8451765c364bb721df39925345ffec"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/ReadyBalls/Sites.ilean",
@@ -15773,7 +15773,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/ReadyBalls/Sites.trace",
         "bytes": 3810,
-        "sha256": "fb0d98169b6d662d6500eb4c399cd4059ef4ecf42626a531185180938cc5180b"
+        "sha256": "0db17b6acfff55e59d13042824e135ed277c75f0d6f23ccaf6980cb37cef72c2"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/ReadyBalls.ilean",
@@ -15798,7 +15798,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/ReadyBalls.trace",
         "bytes": 2989,
-        "sha256": "adabf516ec5e8f991be537dc0400658a4880e125519cf13a51b5d9024928d9e3"
+        "sha256": "4f2dc5fac301e5b759fc8abd26272bd752ea8e5ad06eb3d720a4a37d69b62331"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/RedBalls.ilean",
@@ -15898,7 +15898,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/RelayCompression.trace",
         "bytes": 3373,
-        "sha256": "3abad35efee7c46d0b4fd08614cff26580b99d2f2a2f3b0cfec8f195f8d12127"
+        "sha256": "5cf61e2825f1efe806e035f59a2e52a077fd7db7281d64813fd563c511fc048d"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/RestorationBalls.ilean",
@@ -15998,7 +15998,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/RoutedTimetable.trace",
         "bytes": 7779,
-        "sha256": "20f660aa68db303d7c04e5a37de1361259324152f18f15fa01e7e0e664787225"
+        "sha256": "28cc1fb0ced392bdf393ad14688c6fed56adb1acf6e4681ab80212598e320749"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/RouteRadius.ilean",
@@ -16023,7 +16023,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/RouteRadius.trace",
         "bytes": 3323,
-        "sha256": "937666c5f86bbfa90a92f85f34a40cea2455ce7f84dd2f75a8566f5f84d579d1"
+        "sha256": "8300977f6009214de3485188e047e7ea1a2302eb7834f11418c226693bfc2ced"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SATGrid.ilean",
@@ -16073,7 +16073,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SerialDelivery.trace",
         "bytes": 4366,
-        "sha256": "b701579a5b540fb8e88bfd39560b361a7e1d14187d97e73dfcbefc5886cfdfa8"
+        "sha256": "dd91f7b43b473d9febaa6c1a7d6ecf5e7a4ed7a0fad1229c0be4075027e716cb"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SharpBase.ilean",
@@ -16098,7 +16098,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SharpBase.trace",
         "bytes": 3111,
-        "sha256": "4677eb284e38f73dd5f027a92a1bb4ec38c23eef14df13a69c8b7d280e04b5dc"
+        "sha256": "c7805fe149a48a70301f331502f912ea793148fb114184e39fcc0e8ca48a5c85"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SharpCore/Chart.ilean",
@@ -16123,7 +16123,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SharpCore/Chart.trace",
         "bytes": 3715,
-        "sha256": "759016039c1e2b2b868d28d10317a037aa5524acb9094c22a126c092578021c1"
+        "sha256": "e02da489b433a7788bfcefdfb98e37cffb8692f3d5a66bee9f47e20e39cdc0f7"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SharpCore/Edges.ilean",
@@ -16148,7 +16148,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SharpCore/Edges.trace",
         "bytes": 4404,
-        "sha256": "58d25322622fbbb28fea91267fd88ec5d3565eb76e33597302bf5a01605204ce"
+        "sha256": "54782a42f990e4886f90f8f37ddf114b0df1cf9e4a8e7e6d211e436202965ea3"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SharpCore/Index.ilean",
@@ -16173,7 +16173,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SharpCore/Index.trace",
         "bytes": 9730,
-        "sha256": "4f1f20dcebe1f54cdd022ad127fe54a2d06db71f3d8a8b61963dd4370ac5b08b"
+        "sha256": "ba7320f49a241075b6ac98393baf597045cf9239cf497872297dd092a0458ea2"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SharpCore/Physical.ilean",
@@ -16198,7 +16198,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SharpCore/Physical.trace",
         "bytes": 3037,
-        "sha256": "373618cc69b0fb388834ee19857541c0f0a1c13436c5e54ab02631b1a163edab"
+        "sha256": "bc84f73f885bc51ba30fc2d8310ff2148c2a9200f900a859dd99339f34b42b24"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SharpCore.ilean",
@@ -16223,7 +16223,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SharpCore.trace",
         "bytes": 3770,
-        "sha256": "d8d5ae957db59c15bca997e67e903cd61106ef206d3f2583131cfad180044bcc"
+        "sha256": "85eff2703fb98d001e9cf8c4fd9e58c039ec29d8956e599cfe8ba0b3f4004470"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SweepMass/Held.ilean",
@@ -16248,7 +16248,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SweepMass/Held.trace",
         "bytes": 3175,
-        "sha256": "96ca45ee94b3a17bb1726d1d57d0270d6bb3ce9d94ff67219de6a5be88b86efc"
+        "sha256": "56f506ff32c5d17803550fbbb62412b8bfaf9572ae838e36106b18da0fb36996"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SweepMass.ilean",
@@ -16273,7 +16273,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SweepMass.trace",
         "bytes": 3980,
-        "sha256": "4533773fef2812dc7198f122beb19bb2a87145b9819377b0c49c2a9680497ef7"
+        "sha256": "0d495f31fda4e90586177e2b16f8a5b003e4497467f5e7e35b19fc29db310266"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SweepRadius.ilean",
@@ -16298,7 +16298,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SweepRadius.trace",
         "bytes": 3307,
-        "sha256": "6d45f64d12b27370f2b8c475b380d731b7551b6fe79bc5326b3af446829db05d"
+        "sha256": "1c919b14effe89edd9339c1a699b8d0dbc39b37e6c2aedf3fd8cec12b80bb067"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Balls.ilean",
@@ -16323,7 +16323,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Balls.trace",
         "bytes": 3343,
-        "sha256": "cc34bbad38f90a0ba5cff67521e456ec01337233c4b94537312280aac86c4988"
+        "sha256": "31e7661bb457184bc9677d814582fef65701ed32b41429ad375a990bf6fac1d9"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Cells.ilean",
@@ -16348,7 +16348,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Cells.trace",
         "bytes": 5860,
-        "sha256": "1475a0ecf102f94006510c799ee95fe67078f1583033bc542507423f45bee2fc"
+        "sha256": "13b7a78663cf7847f233ffeeb70e288f16349f8f218416bc648975e82e1c0624"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Clocks.ilean",
@@ -16373,7 +16373,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Clocks.trace",
         "bytes": 4160,
-        "sha256": "89590b8d143f1f1cc0383b5dbbd42b9585dd663d1c90a143373f0ecad7bf4508"
+        "sha256": "2c8b9c2180f62312ad3b8514a55a9b33b034b26ad114c9e4b60af24fd7504af3"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Cross.ilean",
@@ -16398,7 +16398,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Cross.trace",
         "bytes": 3197,
-        "sha256": "77dbf840b9b7fb957564a90e0aed2a7eb94cbd27e71cf09b925af09dfa53d841"
+        "sha256": "1c04c69055fcfc5b7b5eba128fbb25bf333cb26f26ed35c5d206ff2b6a5e4e95"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Edges.ilean",
@@ -16423,7 +16423,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Edges.trace",
         "bytes": 3882,
-        "sha256": "e9ca42db1f924e740cfa8e19c89a1aaf81164c7b557db9d278c9cf0349752999"
+        "sha256": "70246ae0ed947ae941c369ca7a57d1cc11de380549b7c3c50cb053bf6fd93eb3"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Map.ilean",
@@ -16448,7 +16448,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Map.trace",
         "bytes": 3632,
-        "sha256": "14a721ca74ff913fc0d5aa20c3f0576ce6d45ac54c7ed1948823a2ee967dca9c"
+        "sha256": "2c3271bede7e8ad9515f0f112c1fbba4f65c63ad29972962b108744ebf8426d3"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Mass.ilean",
@@ -16473,7 +16473,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Mass.trace",
         "bytes": 3900,
-        "sha256": "4f2a83f5832bbbb8fe797aad7424e68bdbd1e576498ac873bd269658d34aa210"
+        "sha256": "055bccad33eac96be329c68a8a0c15bd5dc461914df52be468ea8fd286052bae"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Pins.ilean",
@@ -16498,7 +16498,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Pins.trace",
         "bytes": 3618,
-        "sha256": "5b5c6c257fd02d47ed7676a20f8a867fbf11931f521e4055b082f8490b65b496"
+        "sha256": "add98802c1bfc86b8f163ae4abce0d4c3f6e1728bc6a0d73bb18a1ad9d99d43e"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Slots.ilean",
@@ -16523,7 +16523,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Slots.trace",
         "bytes": 3625,
-        "sha256": "0a026402e846bfc7b480b0dceb0b8c701787a5c11416e716f74afcf01a97f48a"
+        "sha256": "0ce2d288c3709a85bb9a0f04b1fd5536db0108f44670d54449ce76a6427471c5"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Support.ilean",
@@ -16548,7 +16548,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Support.trace",
         "bytes": 3746,
-        "sha256": "bda23ad515024ea98709af5b1526996826c9a3183f6ade2a22776b5cc559bdc1"
+        "sha256": "c2cf92775bdbfefdf8f1b9b25942d3dbd8e1c5c862daa5fa172a6d1106f9c7ff"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Thin.ilean",
@@ -16573,7 +16573,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Thin.trace",
         "bytes": 3489,
-        "sha256": "a5618850493bd40c6c33e3f9c0a367d3e9dc207fa6a52e295b8d80da333b48cc"
+        "sha256": "25ecc8efb6d32bacec5fc0f0357b2e8a8a814b441fb3fe7b7bc51026e3e1b1e8"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Window.ilean",
@@ -16598,7 +16598,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace/Window.trace",
         "bytes": 3161,
-        "sha256": "85409ac27a24d1c8dacbcdc9abf52b5643a38a79db35002019a5e80f40152fc9"
+        "sha256": "d1d0a4d6f31dea1a39cf82f5042d14f7b6642a50bfbb14791820a68fdf464697"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace.ilean",
@@ -16623,7 +16623,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/SweepTrace.trace",
         "bytes": 4054,
-        "sha256": "decfa6fe81272dec32c880830d6ce6275c38f34d1344a8e424914b6f10590506"
+        "sha256": "e14b255a1a7ad2f6943901b006b1a9cc768f86b74ea0192aaa73629c29935d42"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/TableWriter.ilean",
@@ -16798,7 +16798,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableDelivery/Packing.trace",
         "bytes": 4627,
-        "sha256": "7b63c92eae2af6b04d3c16eba47a5e88f13c9600e246b05457751ac1f94e4427"
+        "sha256": "76510e622758a08d1696b43f8e4175bdd116271c89fe6e54c47a6ce6ff7c53f1"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/VariableDelivery/Transport.ilean",
@@ -16823,7 +16823,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableDelivery/Transport.trace",
         "bytes": 8462,
-        "sha256": "7161751add0e510f73eb801a12e56294022c5f47618d860f667f302f099a6f37"
+        "sha256": "7f730e4bfd8e05ba03a80ce0c7a9a1afa4b9eb6facc6c0787fe46cd7fb1a4e77"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/VariableDelivery.ilean",
@@ -16848,7 +16848,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableDelivery.trace",
         "bytes": 3414,
-        "sha256": "a1fb2278833ea9453f80105bc6e78e66a26b492f898e5e2f4bd9990197d5833f"
+        "sha256": "9d67c44d645534315ac316b38531dd06a66541427c89cf2011413542ce44144a"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/VariableEnds.ilean",
@@ -16873,7 +16873,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableEnds.trace",
         "bytes": 11241,
-        "sha256": "bb9c9ee75fc7aa6e8e54c5a246f26698b2f7abc8d8f4f7a55041701e73a17cde"
+        "sha256": "65cb07f74330e744adca615eb1d681d71d4b39518f84e435d5636775c85c8612"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/VariableHistory/Geometry.ilean",
@@ -16898,7 +16898,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableHistory/Geometry.trace",
         "bytes": 16616,
-        "sha256": "6c36a86279b96cee27faffea83c33e6305935bec9b664dfdb910a32ae07a1687"
+        "sha256": "9e32538779ac23b25c44fb0a570873b7dfb4798f1733b329ed52427e4c890a78"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/VariableHistory/Masked.ilean",
@@ -16923,7 +16923,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableHistory/Masked.trace",
         "bytes": 5145,
-        "sha256": "c80ae97aa3abe9ed9a3d0d7befe8aa18b1c17d284272d12b5bec1ba2518ffcca"
+        "sha256": "8a4393b458702c46265324eecb9bc1ea124974c27414d4d5cdb55d60c916e6ad"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/VariableHistory.ilean",
@@ -16948,7 +16948,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableHistory.trace",
         "bytes": 4327,
-        "sha256": "1301ad8c1846a26f3ea239084b83c05806ba412d0c17e4315e6dd3095866a003"
+        "sha256": "350b531869f4fe7eb17878209e3b66bf739e07047553cfbcfa3c0186b2e56876"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/VariableHubs.ilean",
@@ -16973,7 +16973,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableHubs.trace",
         "bytes": 8558,
-        "sha256": "9097b9d633ef983a4f27fda5f2fe10b9387d66db96c2a6f5ac2c229a30a82a82"
+        "sha256": "9fe41b4e0e41433df365699d36180bd67ade517748907c55f09bf4f9f3ff14c3"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/VariableJoin/Groups.ilean",
@@ -16998,7 +16998,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableJoin/Groups.trace",
         "bytes": 3061,
-        "sha256": "066bcf9503f438b4cf5b70321cc7a6028e509f7b80f487e9ad127ec21d2596ed"
+        "sha256": "b80d8ce2ed8a7af711abcfa71b5b73d19af940ae93a6a9d1105896e51fd4616c"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/VariableJoin/Hubs.ilean",
@@ -17023,7 +17023,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableJoin/Hubs.trace",
         "bytes": 4820,
-        "sha256": "17e98d528eb47c11a80403d37d827ae2d07aa2f22f4b92aa431513f97d0b2d5c"
+        "sha256": "eb0437fbb7b7c3eccc3f969b77713061c8a339771dc5aac88e3a368009bfa4c8"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/VariableJoin/Palette.ilean",
@@ -17048,7 +17048,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableJoin/Palette.trace",
         "bytes": 6413,
-        "sha256": "c9f9ec07a2aed5711e093582a80ab64ec033b8f6c30187200d8141dd75a1c02e"
+        "sha256": "d335623ac9af202becf5d16634b2fcb25eeac5a110abfbf42d7ebcc9eed6c7fa"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/VariableJoin/Partitions.ilean",
@@ -17073,7 +17073,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableJoin/Partitions.trace",
         "bytes": 4454,
-        "sha256": "c1b4cda85029d8ff08de0ed7eb69df34bd2f74e3a5a5b2a24766802e590d08da"
+        "sha256": "5d3b332c83847804f907b7d0f2eb3fb3dad299e4758e266dc7614a003b9c40a3"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/VariableJoin.ilean",
@@ -17098,7 +17098,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableJoin.trace",
         "bytes": 3186,
-        "sha256": "ec12cac1f553dc3e9ba635b05a84bb695950c0e7dddac45a3e9f499c8dab2e7f"
+        "sha256": "ffd2b85d16e3c3cf7f2150eed6a26495146ecec9ee18ed392a1dc83fffba431c"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/VariableRounds/Round.ilean",
@@ -17123,7 +17123,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableRounds/Round.trace",
         "bytes": 4062,
-        "sha256": "c9958211c175981fb6f8e373b217e3bc1f748bf198285d1c15442ec72c15d9f7"
+        "sha256": "d45432e40a2ec33a46950a88d9e635fa3725eb5017522f8bc6ee637ac1a51be1"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/VariableRounds.ilean",
@@ -17148,7 +17148,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableRounds.trace",
         "bytes": 3190,
-        "sha256": "01019c77612e467104b6c0ca9492851db62220c3cbc1cf5a1f3fb6d0b17456b6"
+        "sha256": "2bc2510160bd898f02562fdcffe81e6ad2e37272cd34a24809a3e951133fcee7"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/VariableSpine/Contacts.ilean",
@@ -17173,7 +17173,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableSpine/Contacts.trace",
         "bytes": 5836,
-        "sha256": "7fb2e8c8f9c5ededd26677b6a2d2ec6afa01842af32f0642d387203db6638115"
+        "sha256": "e1573a8699b8c7fd6cd392be7b926c59550f04dc69715cdf48563bbd17f82781"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/VariableSpine/Endpoints.ilean",
@@ -17198,7 +17198,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableSpine/Endpoints.trace",
         "bytes": 4701,
-        "sha256": "caa871d508e062650f04a0e55a8269bd33c2714e15826403e8a9c590c8751e7d"
+        "sha256": "779f7ee440156c6c3f5a03208f11d5eb912f1eb18b45a8f403aa4356bec50566"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/VariableSpine/Positions.ilean",
@@ -17223,7 +17223,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableSpine/Positions.trace",
         "bytes": 7964,
-        "sha256": "4810de88cdee394d1197ff87b394cab5af1e24d54759dd95ef5f278aa166534d"
+        "sha256": "f99e1cc6e67211c47970f006fa98690ca3f161cc811338c6ddeb804dffe6a61e"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/VariableSpine/Width.ilean",
@@ -17248,7 +17248,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableSpine/Width.trace",
         "bytes": 3067,
-        "sha256": "480e9eb11a9e49241d8b99d99712888167af1037f2b73db97130a34991e1ea9f"
+        "sha256": "20cae655e25e542ffcf9a1d541a6da7472a0ce12a19e9208bb48b7abb729e835"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/VariableSpine.ilean",
@@ -17273,7 +17273,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/VariableSpine.trace",
         "bytes": 3501,
-        "sha256": "f4730ae99ee806bd3670f690c412f26f0734e7f09d1878f9417fa1b78e5aa2b5"
+        "sha256": "ddb2d2d0eea1326f8254313e0c99b38a09ad515861df0a07b8483ecaa34d627b"
       },
       {
         "path": "proofs/lib/Lax552819Proofs/Widths.ilean",
@@ -17348,7 +17348,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs/WireBanks.trace",
         "bytes": 9722,
-        "sha256": "d985d222f2a5bc4fe7f6a30a0493c4c1286eb90da4dbc62b76b522a7be4f68f2"
+        "sha256": "573fbd0690b690e5b56ee1be43f82c36939ecddf1a66dc34dbc82225f8ae10a5"
       },
       {
         "path": "proofs/lib/Lax552819Proofs.ilean",
@@ -17373,7 +17373,7 @@
       {
         "path": "proofs/lib/Lax552819Proofs.trace",
         "bytes": 39531,
-        "sha256": "8e89e4186e0834e77bf0b6fc1ebdce56fdc42b64b5ee0ffdb12dd82d1e92ae10"
+        "sha256": "37e495f0dab33907b127cf9fca7b1dd295632f0d7129da07f2016aa12d190123"
       },
       {
         "path": "proofs/package/lake-manifest.json",
@@ -18451,17 +18451,17 @@
         "sha256": "302cd63c54178885b89e669f33b38f12f4dd7ae7e5cac537b3203e3768d8fb2b"
       }
     ],
-    "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:19105cc14712b13b5209385438a6c315a0bac067f5fb15687f884bc53e9af356"
+    "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:f97e943fc049d8e90f87c713a9b8e3e7e26df1183845c658190e5447b15fc226"
   },
   "paper": {
     "folder": "paper",
     "main": "main.tex",
     "engine": "pdflatex",
     "pdf": {
-      "digest": "595f70d469f2c6a6d045b3ccc97c524d9af1ca0cef95e17eaef92947323306da",
+      "digest": "c4893618a6f3de94025cacb564353fb3682441620066667e5d04a0e85e71809e",
       "bytes": 406243,
       "pages": 27,
-      "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:595f70d469f2c6a6d045b3ccc97c524d9af1ca0cef95e17eaef92947323306da"
+      "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:c4893618a6f3de94025cacb564353fb3682441620066667e5d04a0e85e71809e"
     },
     "pageSizes": [
       [
@@ -23293,14 +23293,14 @@
     }
   },
   "lastSubmission": {
-    "commentId": 7658608758,
-    "eventCreatedAt": "2026-12-12T19:45:40Z",
-    "record": "65ab9f065c824af25b737936113cfeefd7ddb3e16a3ffe95f12d1eeed225426a",
-    "buildOutput": "67ad1dfe5af2403db5df39cbda46281830e29de4dfab17414431cc51595b1dd4",
+    "commentId": 7712503684,
+    "eventCreatedAt": "2026-12-14T20:14:44Z",
+    "record": "ac186832d7be90e2e9cf7edb5b09d44ef31701f38985030b83c31a043f1b83b0",
+    "buildOutput": "09ed1004f910d9c9e0907d1369d31ecdefe77e271449998ff4aa51bcdd0ae7b1",
     "previous": {
-      "archiveSha": "6d95def0cb9ec9c60c97b5bf8e2dafb24ff1b6b6",
-      "record": "14571e05b4de80d9e01942a53c16e04e3dcd58bb622da55cf3686a58e20c775e",
-      "buildOutput": "1126b7fd21723674d9158e227840d0f044d12bb333c3eec228d2f4dd90bdb11d"
+      "archiveSha": "9a0dc678aab5e3a5098b75d9130798b4f8172359",
+      "record": "65ab9f065c824af25b737936113cfeefd7ddb3e16a3ffe95f12d1eeed225426a",
+      "buildOutput": "f9e734f236ea40f33c23c89b331d5ee90b42747c594c0b8110bf25104337e90d"
     }
   }
 }
