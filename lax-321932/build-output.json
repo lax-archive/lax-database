@@ -4,5 +4,1073 @@
   "issue": {
     "repositoryId": 1320232165,
     "number": 257
+  },
+  "inputs": {
+    "manifest": {
+      "specVersion": "1",
+      "id": "lax-321932",
+      "leanVersion": "v4.33.0",
+      "mathlibVersion": "db584cd6d46c92f209a44c0f1c829460d327499d",
+      "title": "The Lax and ComplexityLib word RAMs simulate each other",
+      "authors": [],
+      "bibEntries": []
+    },
+    "abstract": "The word RAM of `lax-808846` and the word RAM of cslib-frontier\n(formerly ComplexityLib) model the same machine in different ways: the first works with\nunsigned words modulo `2 ^ w`, a single memory and separate input and output tapes; the\nsecond has a fixed set of registers, faults on overflow, and receives its input and returns\nits output as length-prefixed arrays in memory.\n\nThis submission backports the cslib-frontier word RAM, including its list-output semantics, to\nLean `v4.33.0` and proves that the two machines simulate each other. Each direction is a\ncompiler that is fixed before the word width, together with a proof that it preserves inputs\nand list outputs and keeps the running time within a linear bound.\n\n**From `lax-808846` to cslib-frontier.** Every `lax-808846` program `p` compiles to a\ncslib-frontier program `q` with a constant `C` such that, for every word width `w`, whenever\n`p` outputs `y` on input `x` in time `t`, the program `q` run with word width `2w + 2` returns\n`y` on `x` within `C (t + 1)` steps. The input must fit a word of width `w`, and the output\nmust be shorter than `2 ^ (2w + 1)`. As a corollary, a time bound `T` for computing a function\non `lax-808846` transfers to the time bound `C (T + 1)` on cslib-frontier. The target word is\nabout twice as wide so that `q` can compute the wrap-around arithmetic of `p` exactly, and so\nthat the memory of `p` and the output array fit side by side.\n\n**From cslib-frontier to `lax-808846`.** Every cslib-frontier program `q` with `r` registers\ncompiles to a `lax-808846` program `p` with constants `c` and `C` such that, whenever `q`\nreturns the list `y` on an input `x` that fits width `w` after `n` steps, the program `p` run\nwith word width `w + c` outputs `y` on `x` within `C (n + |y| + w + 1)` steps. The term `|y|`\nis needed because `p` writes its output one word per step. The term `w` pays for\nrecovering the word width, which `lax-808846` cannot read directly. The input is read through\nindexed access as it is needed, so no term in the input length appears.\n"
+  },
+  "requiredByConcepts": [
+    "Lax808846"
+  ],
+  "requiredByProofs": [
+    "Lax808846"
+  ],
+  "concepts": [
+    {
+      "id": "Lax321932.BackwardSimulation",
+      "path": "concepts/Lax321932/BackwardSimulation.lean",
+      "title": "The Lax word RAM simulates the ComplexityLib word RAM",
+      "type": "theorem",
+      "description": "Every program `q` of the ComplexityLib word RAM can be compiled into a single program `p` of\nthe word RAM of `lax-808846` that computes the same list-valued outputs, with a time overhead\nlinear in the number of instructions of `q`, the length of the output and the word width.\n\nPrecisely: there are a program `p` and constants `c` and `C`, all depending only on `q`, such\nthat for every word width `w` and every input `x` whose length and entries are below `2 ^ w`,\nthe following holds. If `q`, started on `x` at word width `w`, returns the list `y` after `n`\ninstructions, then `p`, started on the same input `x` at word width `w + c`, halts with\noutput `y` after at most `C (n + |y| + w + 1)` instructions.",
+      "sections": [
+        {
+          "title": "Formalization notes",
+          "markdown": "The program `p` is chosen before the word width, as in the uniformity convention of\n`lax-808846`. It runs at the slightly larger width `w + c`: its memory has to hold a constant\nnumber of working cells, among them the registers of `q`, beside the `2 ^ w` memory cells\nthat `q` can address. The constant `c` grows with the number of registers of `q`.\n\nThe input hypothesis is ComplexityLib's own `InputFits`. Without it, `q` could load an\noversized input entry into a register, since loads are not checked, and compute with numbers\nthat no word of either machine holds.\n\nThe output term cannot be avoided: `q` returns its output as an array already in memory,\npossibly the input itself after a single instruction, while `p` writes one output entry per\ninstruction. The width term pays for the instruction of `q` that reads the word width `w`:\nthe `lax-808846` machine has no such instruction, so `p` recovers its width once, in time\nlinear in it. The `+ 1` makes the bound meaningful when every other term vanishes.\nNo term in the input length is needed: `p` reads the input through indexed access, so a\nprogram `q` that inspects only part of its input is simulated in time independent of the\ninput length.\n\nA run of `q` that faults or does not halt is not covered, and nothing is claimed about it."
+        }
+      ],
+      "imports": [
+        "Lax321932.WordRAM",
+        "Lax808846.Ram"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax808846.Ram\nimport Lax321932.WordRAM\n\n/-!\n---\ntitle: The Lax word RAM simulates the ComplexityLib word RAM\ntype: theorem\n---\nEvery program `q` of the ComplexityLib word RAM can be compiled into a single program `p` of\nthe word RAM of `lax-808846` that computes the same list-valued outputs, with a time overhead\nlinear in the number of instructions of `q`, the length of the output and the word width.\n\nPrecisely: there are a program `p` and constants `c` and `C`, all depending only on `q`, such\nthat for every word width `w` and every input `x` whose length and entries are below `2 ^ w`,\nthe following holds. If `q`, started on `x` at word width `w`, returns the list `y` after `n`\ninstructions, then `p`, started on the same input `x` at word width `w + c`, halts with\noutput `y` after at most `C (n + |y| + w + 1)` instructions.\n\n# Formalization notes\n\nThe program `p` is chosen before the word width, as in the uniformity convention of\n`lax-808846`. It runs at the slightly larger width `w + c`: its memory has to hold a constant\nnumber of working cells, among them the registers of `q`, beside the `2 ^ w` memory cells\nthat `q` can address. The constant `c` grows with the number of registers of `q`.\n\nThe input hypothesis is ComplexityLib's own `InputFits`. Without it, `q` could load an\noversized input entry into a register, since loads are not checked, and compute with numbers\nthat no word of either machine holds.\n\nThe output term cannot be avoided: `q` returns its output as an array already in memory,\npossibly the input itself after a single instruction, while `p` writes one output entry per\ninstruction. The width term pays for the instruction of `q` that reads the word width `w`:\nthe `lax-808846` machine has no such instruction, so `p` recovers its width once, in time\nlinear in it. The `+ 1` makes the bound meaningful when every other term vanishes.\nNo term in the input length is needed: `p` reads the input through indexed access, so a\nprogram `q` that inspects only part of its input is simulated in time independent of the\ninput length.\n\nA run of `q` that faults or does not halt is not covered, and nothing is claimed about it.\n-/\n\nnamespace Lax321932.BackwardSimulation\n\nopen Lax321932.WordRAM\n\n/-- One `lax-808846` program, independent of the word width, reproduces every list-returning\nrun of `q` on an input that fits a word, with at most `C (n + |y| + w + 1)` instructions for a\nrun of `n` instructions with output `y`. -/\naxiom backward_simulation {r : ℕ} (q : Program r) :\n    ∃ (p : Lax808846.Ram.Program) (c C : ℕ),\n      ∀ (w : ℕ) (x y : List ℕ) (n : ℕ),\n        InputFits w x →\n        ExecutesList w q (State.init x) y n →\n        ∃ t ≤ C * (n + y.length + w + 1), Lax808846.Ram.RunsTo (w + c) p x y t\n\nend Lax321932.BackwardSimulation\n",
+      "statements": [
+        {
+          "id": "Lax321932.BackwardSimulation.backward_simulation",
+          "signature": "backward_simulation : ∀ {r : Nat} (q : Lax321932.WordRAM.Program r),\n  Exists fun p =>\n    Exists fun c =>\n      Exists fun C =>\n        ∀ (w : Nat) (x y : List Nat) (n : Nat),\n          Lax321932.WordRAM.InputFits w x →\n            Lax321932.WordRAM.ExecutesList w q (Lax321932.WordRAM.State.init x) y n →\n              Exists fun t =>\n                And (instLENat.le t (instHMul.hMul C (instHAdd.hAdd (instHAdd.hAdd (instHAdd.hAdd n y.length) w) 1)))\n                  (Lax808846.Ram.RunsTo (instHAdd.hAdd w c) p x y t)",
+          "startLine": 46,
+          "endLine": 54,
+          "doc": "One `lax-808846` program, independent of the word width, reproduces every list-returning\nrun of `q` on an input that fits a word, with at most `C (n + |y| + w + 1)` instructions for a\nrun of `n` instructions with output `y`."
+        }
+      ]
+    },
+    {
+      "id": "Lax321932.Simulation",
+      "path": "concepts/Lax321932/Simulation.lean",
+      "title": "The ComplexityLib word RAM simulates the Lax word RAM",
+      "type": "theorem",
+      "description": "Every program `p` of the word RAM of `lax-808846` can be compiled into a single program `q`\nof the ComplexityLib word RAM that computes the same list-valued outputs with a\nconstant-factor time overhead.\n\nPrecisely: there are a number of registers, a program `q` and a constant `C`, all depending\nonly on `p`, such that for every word width `w` and every input `x` whose length and entries\nare below `2 ^ w`, the following holds. If `p`, started on `x` at word width `w`, halts after\n`t` executed instructions with output `y`, and `y` has fewer than `2 ^ (2w + 1)` entries,\nthen `q`, started on the same input `x` at word width `2w + 2`, returns the list `y` after at\nmost `C (t + 1)` instructions.",
+      "sections": [
+        {
+          "title": "Formalization notes",
+          "markdown": "The program `q` is chosen before the word width, as in the uniformity convention of\n`lax-808846`: it reads the word width at run time rather than having it built in.\n\nThe target runs at the larger width `2w + 2` because the ComplexityLib machine faults on\noverflow while the source machine wraps around modulo `2 ^ w`: a product of two `w`-bit words\nneeds `2w` bits before it is reduced, and the simulated memory, the input and the output must\nfit into the target's address space.\n\nThe two hypotheses on sizes are the natural ones. The source machine reduces oversized input\nentries modulo `2 ^ w`, while the target machine receives them unchanged, so the input must\nfit the source word. The source output tape is unbounded, while the target output is an\narray in memory whose last address must fit a target word; `y.length < 2 ^ (2w + 1)` is half\nof the target address space.\n\nThe count `t` is the source's own instruction count `RunsTo`, which charges a final `halt`\nor exhausted `read` and charges nothing for running past the program. The `+ 1` accounts for\nthe target's own final `halt`, which a source run of zero instructions also needs."
+        }
+      ],
+      "imports": [
+        "Lax321932.WordRAM",
+        "Lax808846.Ram"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax808846.Ram\nimport Lax321932.WordRAM\n\n/-!\n---\ntitle: The ComplexityLib word RAM simulates the Lax word RAM\ntype: theorem\n---\nEvery program `p` of the word RAM of `lax-808846` can be compiled into a single program `q`\nof the ComplexityLib word RAM that computes the same list-valued outputs with a\nconstant-factor time overhead.\n\nPrecisely: there are a number of registers, a program `q` and a constant `C`, all depending\nonly on `p`, such that for every word width `w` and every input `x` whose length and entries\nare below `2 ^ w`, the following holds. If `p`, started on `x` at word width `w`, halts after\n`t` executed instructions with output `y`, and `y` has fewer than `2 ^ (2w + 1)` entries,\nthen `q`, started on the same input `x` at word width `2w + 2`, returns the list `y` after at\nmost `C (t + 1)` instructions.\n\n# Formalization notes\n\nThe program `q` is chosen before the word width, as in the uniformity convention of\n`lax-808846`: it reads the word width at run time rather than having it built in.\n\nThe target runs at the larger width `2w + 2` because the ComplexityLib machine faults on\noverflow while the source machine wraps around modulo `2 ^ w`: a product of two `w`-bit words\nneeds `2w` bits before it is reduced, and the simulated memory, the input and the output must\nfit into the target's address space.\n\nThe two hypotheses on sizes are the natural ones. The source machine reduces oversized input\nentries modulo `2 ^ w`, while the target machine receives them unchanged, so the input must\nfit the source word. The source output tape is unbounded, while the target output is an\narray in memory whose last address must fit a target word; `y.length < 2 ^ (2w + 1)` is half\nof the target address space.\n\nThe count `t` is the source's own instruction count `RunsTo`, which charges a final `halt`\nor exhausted `read` and charges nothing for running past the program. The `+ 1` accounts for\nthe target's own final `halt`, which a source run of zero instructions also needs.\n-/\n\nnamespace Lax321932.Simulation\n\nopen Lax321932.WordRAM\n\n/-- One target program, independent of the word width, reproduces every run of `p` whose\ninput fits a source word and whose output fits the target address space, with at most\n`C (t + 1)` instructions for a source run of `t` instructions. -/\naxiom forward_simulation (p : Lax808846.Ram.Program) :\n    ∃ (r : ℕ) (q : Program r) (C : ℕ),\n      ∀ (w : ℕ) (x y : List ℕ) (t : ℕ),\n        InputFits w x →\n        y.length < 2 ^ (2 * w + 1) →\n        Lax808846.Ram.RunsTo w p x y t →\n        ∃ n ≤ C * (t + 1), ExecutesList (2 * w + 2) q (State.init x) y n\n\nend Lax321932.Simulation\n",
+      "statements": [
+        {
+          "id": "Lax321932.Simulation.forward_simulation",
+          "signature": "forward_simulation : ∀ (p : Lax808846.Ram.Program),\n  Exists fun r =>\n    Exists fun q =>\n      Exists fun C =>\n        ∀ (w : Nat) (x y : List Nat) (t : Nat),\n          Lax321932.WordRAM.InputFits w x →\n            instLTNat.lt y.length (instHPow.hPow 2 (instHAdd.hAdd (instHMul.hMul 2 w) 1)) →\n              Lax808846.Ram.RunsTo w p x y t →\n                Exists fun n =>\n                  And (instLENat.le n (instHMul.hMul C (instHAdd.hAdd t 1)))\n                    (Lax321932.WordRAM.ExecutesList (instHAdd.hAdd (instHMul.hMul 2 w) 2) q\n                      (Lax321932.WordRAM.State.init x) y n)",
+          "startLine": 45,
+          "endLine": 54,
+          "doc": "One target program, independent of the word width, reproduces every run of `p` whose\ninput fits a source word and whose output fits the target address space, with at most\n`C (t + 1)` instructions for a source run of `t` instructions."
+        }
+      ]
+    },
+    {
+      "id": "Lax321932.TimeBound",
+      "path": "concepts/Lax321932/TimeBound.lean",
+      "title": "Time bounds transfer from the Lax word RAM to the ComplexityLib word RAM",
+      "type": "theorem",
+      "description": "If a program `p` of the word RAM of `lax-808846` computes a function `f` within a time bound\n`T` on a set `D` of admissible inputs at word width `w`, then a single program `q` of the\nComplexityLib word RAM, depending only on `p`, computes `f` on `D` at word width `2w + 2`\nwithin `C (T(x) + 1)` instructions, where `C` depends only on `p`. As in `Simulation`, each\ninput must fit a source word and each output must have fewer than `2 ^ (2w + 1)` entries.",
+      "sections": [
+        {
+          "title": "Formalization notes",
+          "markdown": "This is the function-level reading of the run-level statement in `Simulation`: the property\n`ComputesInTime` of `lax-808846` carries over, with the same function and a time bound larger\nby a constant factor. The target program and the constant are chosen before the word width\nand the function."
+        }
+      ],
+      "imports": [
+        "Lax321932.WordRAM",
+        "Lax808846.RamComputes"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax808846.RamComputes\nimport Lax321932.WordRAM\n\n/-!\n---\ntitle: Time bounds transfer from the Lax word RAM to the ComplexityLib word RAM\ntype: theorem\n---\nIf a program `p` of the word RAM of `lax-808846` computes a function `f` within a time bound\n`T` on a set `D` of admissible inputs at word width `w`, then a single program `q` of the\nComplexityLib word RAM, depending only on `p`, computes `f` on `D` at word width `2w + 2`\nwithin `C (T(x) + 1)` instructions, where `C` depends only on `p`. As in `Simulation`, each\ninput must fit a source word and each output must have fewer than `2 ^ (2w + 1)` entries.\n\n# Formalization notes\n\nThis is the function-level reading of the run-level statement in `Simulation`: the property\n`ComputesInTime` of `lax-808846` carries over, with the same function and a time bound larger\nby a constant factor. The target program and the constant are chosen before the word width\nand the function.\n-/\n\nnamespace Lax321932.TimeBound\n\nopen Lax321932.WordRAM\n\n/-- Every time-bounded computation of `p` is carried out by one target program within a\nconstant factor of the time bound. -/\naxiom computesInTime_transfer (p : Lax808846.Ram.Program) :\n    ∃ (r : ℕ) (q : Program r) (C : ℕ),\n      ∀ (w : ℕ) (D : Set (List ℕ)) (f : List ℕ → List ℕ) (T : List ℕ → ℕ),\n        Lax808846.RamComputes.ComputesInTime w p D f T →\n        ∀ x ∈ D, InputFits w x → (f x).length < 2 ^ (2 * w + 1) →\n          ∃ n ≤ C * (T x + 1), ExecutesList (2 * w + 2) q (State.init x) (f x) n\n\nend Lax321932.TimeBound\n",
+      "statements": [
+        {
+          "id": "Lax321932.TimeBound.computesInTime_transfer",
+          "signature": "computesInTime_transfer : ∀ (p : Lax808846.Ram.Program),\n  Exists fun r =>\n    Exists fun q =>\n      Exists fun C =>\n        ∀ (w : Nat) (D : Set (List Nat)) (f : List Nat → List Nat) (T : List Nat → Nat),\n          Lax808846.RamComputes.ComputesInTime w p D f T →\n            ∀ (x : List Nat),\n              Set.instMembership.mem D x →\n                Lax321932.WordRAM.InputFits w x →\n                  instLTNat.lt (f x).length (instHPow.hPow 2 (instHAdd.hAdd (instHMul.hMul 2 w) 1)) →\n                    Exists fun n =>\n                      And (instLENat.le n (instHMul.hMul C (instHAdd.hAdd (T x) 1)))\n                        (Lax321932.WordRAM.ExecutesList (instHAdd.hAdd (instHMul.hMul 2 w) 2) q\n                          (Lax321932.WordRAM.State.init x) (f x) n)",
+          "startLine": 27,
+          "endLine": 34,
+          "doc": "Every time-bounded computation of `p` is carried out by one target program within a\nconstant factor of the time bound."
+        }
+      ]
+    },
+    {
+      "id": "Lax321932.WordRAM",
+      "path": "concepts/Lax321932/WordRAM.lean",
+      "title": "The ComplexityLib word RAM",
+      "type": "definition",
+      "description": "A word RAM with word width `w` has finitely many registers and a memory indexed by the\nnatural numbers. Registers and memory cells hold natural numbers; a number *fits* if it is\nbelow `2 ^ w`. A program is a finite list of instructions over `r` registers:\n\n* data instructions: load a constant, copy a register, apply an operation, and read or write\n  the memory cell whose address is held in a register;\n* control instructions: jump, branch on equality or unsigned comparison of two registers,\n  and halt with the contents of a register as result.\n\nThe operations are addition, truncated subtraction, multiplication, division and remainder\n(with `x / 0 = 0` and `x % 0 = x`), bitwise and, or and exclusive or, left and right shifts,\nand reading the word width `w`. A constant or an operation whose value does not fit a word\n*faults*, and so does running off the end of the program. A fault is not a result.\nEvery instruction costs one unit of time, the final `halt` included.\n\nA run on input `x` starts at instruction `0` with all registers `0`, the length of `x` at\nmemory address `0`, the entries of `x` at addresses `1, …, |x|`, and every other cell `0`.\nA program returns a *list* by halting with an address `v`: the output is the length-prefixed\narray `[mem (v + 1), …, mem (v + mem v)]` in the memory at the moment of halting, and the\nlast address of that array, `v + (length of the output)`, must fit a word.",
+      "sections": [
+        {
+          "title": "Formalization notes",
+          "markdown": "This module is a Lean `v4.33.0` backport of the deterministic word RAM of\n[cslib-frontier](https://github.com/cslib-community/cslib-frontier/tree/e01b8d07951c9cf4a0f2d28d41488ca00c77fe44/CslibFrontier/Computability/WordRAM)\n(the library formerly called ComplexityLib), commit `e01b8d07`, over its standard basis\n`Cslib.WordRAM.Basis.standard`. Upstream builds on Lean `v4.37.0-rc2` and cannot be\nrequired here, so the definitions are transcribed. Every definition keeps its upstream name,\nshape and meaning, with these differences, none of which changes a step, a fault, an\ninstruction count or a list output:\n\n* Upstream parameterizes the machine by a basis of operations. Only the standard basis is\n  transcribed, so `Op.alu` takes a `StandardOp` and evaluates it with `StandardOp.eval`.\n* Upstream defines `Runs` as `Relation.RelatesInSteps (Next w p)` from cslib. That relation\n  is transcribed as the inductive `Runs` with the same two constructors.\n* `outputList` inlines upstream's `readMemSlice mem (v + 1) (mem v)`.\n* The sampling instruction `Instr.rand` is kept; as upstream, the deterministic `step`\n  faults on it.\n* Randomized execution, the generic-RAM representation, structured code and the complexity\n  classes are not transcribed.\n\nOverflow faults instead of wrapping around: a successful run never relies on arithmetic\nmodulo `2 ^ w`. Copies, loads and stores do not check that the moved value fits, and the\nprogram counter is unbounded, exactly as upstream."
+        }
+      ],
+      "imports": [],
+      "mathlibImports": [
+        "Mathlib.Data.Fin.VecNotation",
+        "Mathlib.Logic.Function.Basic"
+      ],
+      "sourceText": "/-\nBackported from cslib-frontier (Apache 2.0), files `Computability/WordRAM/Basis.lean`,\n`Defs.lean`, `MemorySlice.lean` and `ListOutput.lean` at commit\ne01b8d07951c9cf4a0f2d28d41488ca00c77fe44.\nOriginal authors: Erik Demaine, Samuel Schlesinger.\n-/\nimport Mathlib.Data.Fin.VecNotation\nimport Mathlib.Logic.Function.Basic\n\n/-!\n---\ntitle: The ComplexityLib word RAM\ntype: definition\n---\nA word RAM with word width `w` has finitely many registers and a memory indexed by the\nnatural numbers. Registers and memory cells hold natural numbers; a number *fits* if it is\nbelow `2 ^ w`. A program is a finite list of instructions over `r` registers:\n\n* data instructions: load a constant, copy a register, apply an operation, and read or write\n  the memory cell whose address is held in a register;\n* control instructions: jump, branch on equality or unsigned comparison of two registers,\n  and halt with the contents of a register as result.\n\nThe operations are addition, truncated subtraction, multiplication, division and remainder\n(with `x / 0 = 0` and `x % 0 = x`), bitwise and, or and exclusive or, left and right shifts,\nand reading the word width `w`. A constant or an operation whose value does not fit a word\n*faults*, and so does running off the end of the program. A fault is not a result.\nEvery instruction costs one unit of time, the final `halt` included.\n\nA run on input `x` starts at instruction `0` with all registers `0`, the length of `x` at\nmemory address `0`, the entries of `x` at addresses `1, …, |x|`, and every other cell `0`.\nA program returns a *list* by halting with an address `v`: the output is the length-prefixed\narray `[mem (v + 1), …, mem (v + mem v)]` in the memory at the moment of halting, and the\nlast address of that array, `v + (length of the output)`, must fit a word.\n\n# Formalization notes\n\nThis module is a Lean `v4.33.0` backport of the deterministic word RAM of\n[cslib-frontier](https://github.com/cslib-community/cslib-frontier/tree/e01b8d07951c9cf4a0f2d28d41488ca00c77fe44/CslibFrontier/Computability/WordRAM)\n(the library formerly called ComplexityLib), commit `e01b8d07`, over its standard basis\n`Cslib.WordRAM.Basis.standard`. Upstream builds on Lean `v4.37.0-rc2` and cannot be\nrequired here, so the definitions are transcribed. Every definition keeps its upstream name,\nshape and meaning, with these differences, none of which changes a step, a fault, an\ninstruction count or a list output:\n\n* Upstream parameterizes the machine by a basis of operations. Only the standard basis is\n  transcribed, so `Op.alu` takes a `StandardOp` and evaluates it with `StandardOp.eval`.\n* Upstream defines `Runs` as `Relation.RelatesInSteps (Next w p)` from cslib. That relation\n  is transcribed as the inductive `Runs` with the same two constructors.\n* `outputList` inlines upstream's `readMemSlice mem (v + 1) (mem v)`.\n* The sampling instruction `Instr.rand` is kept; as upstream, the deterministic `step`\n  faults on it.\n* Randomized execution, the generic-RAM representation, structured code and the complexity\n  classes are not transcribed.\n\nOverflow faults instead of wrapping around: a successful run never relies on arithmetic\nmodulo `2 ^ w`. Copies, loads and stores do not check that the moved value fits, and the\nprogram counter is unbounded, exactly as upstream.\n-/\n\nnamespace Lax321932.WordRAM\n\n/-- A natural number fits a `w`-bit word if it is below `2 ^ w`. -/\ndef Fits (w v : ℕ) : Prop := v < 2 ^ w\n\n/-- Whether a number fits a word is decidable. -/\ninstance (w v : ℕ) : Decidable (Fits w v) := inferInstanceAs (Decidable (v < 2 ^ w))\n\n-- ## The standard basis\n\n/-- The binary operations of the word RAM. -/\ninductive BinOp where\n  /-- Addition. -/\n  | add\n  /-- Truncated subtraction. -/\n  | sub\n  /-- Multiplication. -/\n  | mul\n  /-- Division, rounding down, with `x / 0 = 0`. -/\n  | div\n  /-- Remainder, with `x % 0 = x`. -/\n  | mod\n  /-- Bitwise and. -/\n  | and\n  /-- Bitwise or. -/\n  | or\n  /-- Bitwise exclusive or. -/\n  | xor\n  /-- Shift left: `x <<< y = x * 2 ^ y`. -/\n  | shiftLeft\n  /-- Shift right: `x >>> y = x / 2 ^ y`. -/\n  | shiftRight\n\n/-- The value of a binary operation on natural numbers. Whether the value fits a word is\nchecked by the instruction that writes it. -/\ndef BinOp.eval : BinOp → ℕ → ℕ → ℕ\n  | .add, x, y => x + y\n  | .sub, x, y => x - y\n  | .mul, x, y => x * y\n  | .div, x, y => x / y\n  | .mod, x, y => x % y\n  | .and, x, y => x &&& y\n  | .or, x, y => x ||| y\n  | .xor, x, y => x ^^^ y\n  | .shiftLeft, x, y => x <<< y\n  | .shiftRight, x, y => x >>> y\n\n/-- The operations of the standard basis: the binary operations, and reading the word\nwidth. -/\ninductive StandardOp where\n  /-- A binary operation. -/\n  | bin (f : BinOp)\n  /-- The word width, an operation without arguments. -/\n  | width\n\n/-- The number of arguments of a standard operation. -/\ndef StandardOp.arity : StandardOp → ℕ\n  | .bin _ => 2\n  | .width => 0\n\n/-- The value of a standard operation at word width `w`; it is always defined. -/\ndef StandardOp.eval (w : ℕ) : (f : StandardOp) → (Fin f.arity → ℕ) → Option ℕ\n  | .bin f, x => some (f.eval (x (0 : Fin 2)) (x (1 : Fin 2)))\n  | .width, _ => some w\n\n-- ## Instructions\n\n/-- The conditions on which a program branches. -/\ninductive Cond (r : ℕ) where\n  /-- Registers `i` and `j` hold equal numbers. -/\n  | eq (i j : Fin r)\n  /-- Register `i` holds a smaller number than register `j`. -/\n  | lt (i j : Fin r)\n\n/-- The data instructions. Registers are named in the instruction; memory is addressed\nthrough the contents of a register. -/\ninductive Op (r : ℕ) where\n  /-- `const d v` sets register `d` to the constant `v`. -/\n  | const (d : Fin r) (v : ℕ)\n  /-- `copy d s` sets register `d` to the contents of register `s`. -/\n  | copy (d s : Fin r)\n  /-- `alu f d args` sets register `d` to the operation `f` applied to the registers\n  `args`. -/\n  | alu (f : StandardOp) (d : Fin r) (args : Fin f.arity → Fin r)\n  /-- `load d a` sets register `d` to the memory cell whose address is in register `a`. -/\n  | load (d a : Fin r)\n  /-- `store a s` sets the memory cell whose address is in register `a` to register `s`. -/\n  | store (a s : Fin r)\n\n/-- `bin f d i j` sets register `d` to the binary operation `f` applied to registers `i`\nand `j`. -/\ndef Op.bin {r : ℕ} (f : BinOp) (d i j : Fin r) : Op r := .alu (.bin f) d ![i, j]\n\n/-- `width d` sets register `d` to the word width. -/\ndef Op.width {r : ℕ} (d : Fin r) : Op r := .alu .width d ![]\n\n/-- Instructions: data instructions, jumps, conditional branches, halting, and random\nsampling. Jump and branch targets are instruction indices. -/\ninductive Instr (r : ℕ) where\n  /-- Execute a data instruction and proceed to the next instruction. -/\n  | op (o : Op r)\n  /-- Proceed to instruction `t`. -/\n  | jump (t : ℕ)\n  /-- Proceed to instruction `t` if `c` holds, and to the next instruction otherwise. -/\n  | branch (c : Cond r) (t : ℕ)\n  /-- Halt with the contents of register `i` as result. -/\n  | halt (i : Fin r)\n  /-- Random sampling into register `dst`; a deterministic run faults on it. -/\n  | rand (dst src : Fin r)\n\n/-- A program over `r` registers is a list of instructions, indexed by the program\ncounter. -/\nabbrev Program (r : ℕ) := List (Instr r)\n\n-- ## Data and states\n\n/-- The data of a machine: register contents and memory. -/\nstructure Data (r : ℕ) where\n  /-- The contents of the registers. -/\n  regs : Fin r → ℕ\n  /-- The contents of memory, by address. -/\n  mem : ℕ → ℕ\n\n/-- A machine state: the index of the next instruction, and the data. -/\nstructure State (r : ℕ) where\n  /-- The program counter: the index of the next instruction. -/\n  pc : ℕ\n  /-- Register contents and memory. -/\n  data : Data r\n\nvariable {r : ℕ}\n\n/-- Set register `i` to `v`. -/\ndef Data.set (x : Data r) (i : Fin r) (v : ℕ) : Data r := ⟨Function.update x.regs i v, x.mem⟩\n\n/-- Set the memory cell at address `a` to `v`. -/\ndef Data.write (x : Data r) (a v : ℕ) : Data r := ⟨x.regs, Function.update x.mem a v⟩\n\n/-- Set register `i` to `v` if `v` fits a `w`-bit word, and fault otherwise. -/\ndef Data.put (w : ℕ) (x : Data r) (i : Fin r) (v : ℕ) : Option (Data r) :=\n  if Fits w v then some (x.set i v) else none\n\n-- ## Semantics\n\n/-- Whether a condition holds of the register contents. -/\ndef Cond.Holds : Cond r → Data r → Prop\n  | .eq i j, x => x.regs i = x.regs j\n  | .lt i j, x => x.regs i < x.regs j\n\n/-- Whether a condition holds is decidable. -/\ninstance (c : Cond r) (x : Data r) : Decidable (c.Holds x) :=\n  match c with\n  | .eq i j => inferInstanceAs (Decidable (x.regs i = x.regs j))\n  | .lt i j => inferInstanceAs (Decidable (x.regs i < x.regs j))\n\n/-- The effect of a data instruction at word width `w`, or `none` if it faults. Only\nconstants and operations can produce a number that does not fit a word, and they fault when\nthey do. -/\ndef Op.eval (w : ℕ) : Op r → Data r → Option (Data r)\n  | .const d v, x => x.put w d v\n  | .copy d s, x => some (x.set d (x.regs s))\n  | .alu f d args, x => do\n      let value ← StandardOp.eval w f (x.regs ∘ args)\n      x.put w d value\n  | .load d a, x => some (x.set d (x.mem (x.regs a)))\n  | .store a s, x => some (x.write (x.regs a) (x.regs s))\n\n/-- The outcome of a step: the next state, halting with a result, or a fault. -/\ninductive Outcome (r : ℕ) where\n  /-- The run continues in the given state. -/\n  | next (s : State r)\n  /-- The run halts with the given result. -/\n  | halt (v : ℕ)\n  /-- The run faults. -/\n  | fault\n\n/-- One step of program `p` at word width `w`: execute the instruction at the program\ncounter. Running off the end of the program faults. -/\ndef step (w : ℕ) (p : Program r) (s : State r) : Outcome r :=\n  match p[s.pc]? with\n  | none => .fault\n  | some (.op o) =>\n    match o.eval w s.data with\n    | some x => .next ⟨s.pc + 1, x⟩\n    | none => .fault\n  | some (.jump t) => .next ⟨t, s.data⟩\n  | some (.branch c t) => .next ⟨if c.Holds s.data then t else s.pc + 1, s.data⟩\n  | some (.halt i) => .halt (s.data.regs i)\n  | some (.rand _ _) => .fault\n\n/-- One step of `p` at word width `w` leads from `s` to `t`. -/\ndef Next (w : ℕ) (p : Program r) (s t : State r) : Prop := step w p s = .next t\n\n/-- `Runs w p s t n`: running `p` at word width `w` leads from `s` to `t` in exactly `n`\nsteps, none of which halts or faults. -/\ninductive Runs (w : ℕ) (p : Program r) : State r → State r → ℕ → Prop\n  /-- Every state is reached from itself in zero steps. -/\n  | refl (s : State r) : Runs w p s s 0\n  /-- A run followed by one more step. -/\n  | tail (s t u : State r) (n : ℕ) : Runs w p s t n → Next w p t u → Runs w p s u (n + 1)\n\n/-- `Executes w p s v n`: running `p` at word width `w` from `s` halts with result `v` after\nexactly `n` instructions, the final `halt` included. -/\ndef Executes (w : ℕ) (p : Program r) (s : State r) (v n : ℕ) : Prop :=\n  ∃ t m, Runs w p s t m ∧ step w p t = .halt v ∧ n = m + 1\n\n-- ## Inputs and list outputs\n\n/-- The initial data on an input: all registers `0`, the input length at address `0` and\nthe input entries at addresses `1, …, n`, all other memory `0`. -/\ndef Data.init (input : List ℕ) : Data r where\n  regs _ := 0\n  mem a := if a = 0 then input.length else input.getD (a - 1) 0\n\n/-- The initial state on an input: the program counter at `0`, and `Data.init input`. -/\ndef State.init (input : List ℕ) : State r := ⟨0, .init input⟩\n\n/-- An input fits word width `w` if its length and all its entries do. -/\ndef InputFits (w : ℕ) (input : List ℕ) : Prop :=\n  Fits w input.length ∧ ∀ v ∈ input, Fits w v\n\n/-- The length-prefixed array at address `v`: `[mem (v + 1), …, mem (v + mem v)]`. -/\ndef outputList (mem : ℕ → ℕ) (v : ℕ) : List ℕ :=\n  (List.range (mem v)).map fun i => mem (v + 1 + i)\n\n/-- `ExecutesList w p s l n`: running `p` at word width `w` from `s` halts after exactly `n`\ninstructions, the final `halt` included, with a result address at which the memory just\nbefore halting holds `l` as a length-prefixed array. The last address of the array must fit\na word, including the header address when `l` is empty. -/\ndef ExecutesList (w : ℕ) (p : Program r) (s : State r) (l : List ℕ) (n : ℕ) : Prop :=\n  ∃ t m v, Runs w p s t m ∧ step w p t = .halt v ∧ outputList t.data.mem v = l ∧\n    Fits w (v + l.length) ∧ n = m + 1\n\nend Lax321932.WordRAM\n",
+      "statements": []
+    }
+  ],
+  "proofs": [
+    {
+      "id": "Lax321932Proofs.Back.backward_simulation",
+      "path": "proofs/Lax321932Proofs/Back/Simulation.lean",
+      "conclusion": "Lax321932.BackwardSimulation.backward_simulation",
+      "assumptions": [],
+      "description": "The compiled program `compile q` simulates `q` block by block after a prologue that computes\nits layout and the source word width.",
+      "sections": [
+        {
+          "title": "Proof strategy",
+          "markdown": "The target runs at width `W = w + c` with `c = 15 + r`. Fixed cells below `14` hold\nconstants and scratch, cell `14 + i` holds register `i`, and source memory cell `a` lives at\n`B + a` with `B = 2 ^ (W - 1)`, stored as `v + 1` once written and as `0` while untouched, in\nwhich case reading it falls back to `inputLength` or `inputLoad`. A relation `Rel` between\nsource data and target memory is established by the prologue (`4 W + 9` instructions, a loop\nhalving `2 ^ W - 1` to find `W`) and preserved by every block of at most `K = 11`\ninstructions. Since a successful source run never overflows `w` bits, the target's arithmetic\nmodulo `2 ^ W` is exact; `or`, `xor`, `mod`, `>>>` and both comparisons use the\nconstant-cost encodings over `and`, `sub`, `div`, `mul` and `shiftl`, with the identities\n`x + y = (x ^^^ y) + 2 (x &&& y)` and `(x ||| y) + (x &&& y) = x + y`. The source `halt`\njumps to an output routine that writes the result array in at most `16` instructions per\nentry. Summing gives at most `(4 c + 60) (n + |y| + w + 1)` instructions."
+        },
+        {
+          "title": "Attribution",
+          "markdown": "The compiler and its correctness proof are new to this submission. The source machine is the\nword RAM of cslib-frontier by Erik Demaine and Samuel Schlesinger, backported in\n`Lax321932.WordRAM`; the constant-cost encodings of the derived operations are the ones\nlisted in the formalization notes of `lax-808846`."
+        }
+      ]
+    },
+    {
+      "id": "Lax321932Proofs.computesInTime_transfer",
+      "path": "proofs/Lax321932Proofs/Simulation.lean",
+      "conclusion": "Lax321932.TimeBound.computesInTime_transfer",
+      "assumptions": [],
+      "description": "Apply the forward simulation to each admissible input.",
+      "sections": [
+        {
+          "title": "Proof strategy",
+          "markdown": "`ComputesInTime` gives, for each admissible input, a run of at most `T x` instructions with\noutput `f x`; the forward simulation turns it into a target run of at most `C (T x + 1)`\ninstructions."
+        },
+        {
+          "title": "Attribution",
+          "markdown": "A direct corollary of `forward_simulation`; new to this submission."
+        }
+      ]
+    },
+    {
+      "id": "Lax321932Proofs.forward_simulation",
+      "path": "proofs/Lax321932Proofs/Simulation.lean",
+      "conclusion": "Lax321932.Simulation.forward_simulation",
+      "assumptions": [],
+      "description": "The compiled program `compile p` simulates `p` block by block after a prologue that\nreduces the instruction fields modulo `2 ^ w`.",
+      "sections": [
+        {
+          "title": "Proof strategy",
+          "markdown": "The target keeps source cell `a` at address `2 ^ w + a` and the output tape as a\nlength-prefixed array at `2 * 2 ^ w`. A simulation relation `Rel` between source states and\ntarget data is established by the prologue and preserved by every block (at most `K = 12`\ntarget instructions per source instruction). Every way the source stops reaches the final\n`halt`, which returns the output array. With `C = P + K + 1`, where `P` is the prologue\nlength, a source run of `t` instructions is simulated in at most `C (t + 1)` instructions."
+        },
+        {
+          "title": "Attribution",
+          "markdown": "The compiler and its correctness proof are new to this submission. The target machine is the\nword RAM of cslib-frontier by Erik Demaine and Samuel Schlesinger, backported in\n`Lax321932.WordRAM`; the source machine is `lax-808846`."
+        }
+      ]
+    }
+  ],
+  "capture": {
+    "formatVersion": 1,
+    "digest": "a4f7094ffd25b92a6aaa6b91a16691c396d823724333707574e387cf4648ddb7",
+    "sourceCommit": "c5e74cd2e6a70b86501c02948c2f295f5c950879",
+    "leanToolchain": "leanprover/lean4:v4.33.0",
+    "mathlibCommit": "db584cd6d46c92f209a44c0f1c829460d327499d",
+    "files": [
+      {
+        "path": "concepts/ir/Lax321932/BackwardSimulation.c",
+        "bytes": 1547,
+        "sha256": "f4ad0a1530b013b0ba87d7bc2dffd7b54d0d9c35fa59a4133cdc80fc2046a84a"
+      },
+      {
+        "path": "concepts/ir/Lax321932/BackwardSimulation.c.hash",
+        "bytes": 16,
+        "sha256": "32802b5dda8b8ec01bb4d13eda57c9488229eb6181619add5924bf606698b8b4"
+      },
+      {
+        "path": "concepts/ir/Lax321932/Simulation.c",
+        "bytes": 1531,
+        "sha256": "2d0cc0aca409fd685e4ac8dd379695e433a4bb9f3cdc8513db1e3508275b0c9e"
+      },
+      {
+        "path": "concepts/ir/Lax321932/Simulation.c.hash",
+        "bytes": 16,
+        "sha256": "71c24d0cb507f0e264a974f27e7072073b85c94f7b3121b313f2cd109aa5f729"
+      },
+      {
+        "path": "concepts/ir/Lax321932/TimeBound.c",
+        "bytes": 1553,
+        "sha256": "edc409c45eb8df0163230df491cca08d0d1339652edfec1e0a8b7a14ce314dd6"
+      },
+      {
+        "path": "concepts/ir/Lax321932/TimeBound.c.hash",
+        "bytes": 16,
+        "sha256": "2fa3b98e36bc41b0369896f34b58f3aab9a93b75c5dca0329253612df2321018"
+      },
+      {
+        "path": "concepts/ir/Lax321932/WordRAM.c",
+        "bytes": 120657,
+        "sha256": "a447e3c14eb7dcbef2eaf6b17d9b43dcde2e0c1d8810a9d9aea4c9dc80c2b7c4"
+      },
+      {
+        "path": "concepts/ir/Lax321932/WordRAM.c.hash",
+        "bytes": 16,
+        "sha256": "f0ab8e6a5e71774ea7848537b1968241be4225d00b00df109f0ee2505afd9bca"
+      },
+      {
+        "path": "concepts/ir/Lax321932.c",
+        "bytes": 2013,
+        "sha256": "fa21050daf30560b2946faf037e350de252bcc7f89bcdd2fe5d5ee5e5dc49f42"
+      },
+      {
+        "path": "concepts/ir/Lax321932.c.hash",
+        "bytes": 16,
+        "sha256": "a453e5a26343f4e875e6dca05f81fc6fcad968909212d7aa8c043f7bb0eb8c9a"
+      },
+      {
+        "path": "concepts/lib/Lax321932/BackwardSimulation.ilean",
+        "bytes": 2175,
+        "sha256": "03b536389defeff8e3749f5b08f9829514eb4d42c35989c259f08d69e7caf889"
+      },
+      {
+        "path": "concepts/lib/Lax321932/BackwardSimulation.ilean.hash",
+        "bytes": 16,
+        "sha256": "37dd45439de4a2b59993cfe5893f6a2aa12b5ef1c986684001cc2dca7433a9c4"
+      },
+      {
+        "path": "concepts/lib/Lax321932/BackwardSimulation.olean",
+        "bytes": 13520,
+        "sha256": "faac3eeb1dda1362a0a570487e4d66c0fdfb10d19b448e0c90d4f09337904a20"
+      },
+      {
+        "path": "concepts/lib/Lax321932/BackwardSimulation.olean.hash",
+        "bytes": 16,
+        "sha256": "df6819d467c9ca8a4a84b263ba9fdb1f634bf00bf06e517e7a30ec9f5205bd57"
+      },
+      {
+        "path": "concepts/lib/Lax321932/BackwardSimulation.trace",
+        "bytes": 2337,
+        "sha256": "81ddfd6933c1b008087dcfaad7f10bfb9a4c5bc6229583adb4075f3977b8da54"
+      },
+      {
+        "path": "concepts/lib/Lax321932/Simulation.ilean",
+        "bytes": 2015,
+        "sha256": "9b46673750b07bada3238c3b949c0d014d1a6b98e02e58eb8bd84fa8501ab529"
+      },
+      {
+        "path": "concepts/lib/Lax321932/Simulation.ilean.hash",
+        "bytes": 16,
+        "sha256": "3876c2d9774e8a290503791d4c4d4d201b6b21adf4aa0af2f5c7c6ff851fca9d"
+      },
+      {
+        "path": "concepts/lib/Lax321932/Simulation.olean",
+        "bytes": 14736,
+        "sha256": "52b82ec6a45bd1b08a7b8084a88c5dfaf655ca73a20545b65ea02aa94d626fb0"
+      },
+      {
+        "path": "concepts/lib/Lax321932/Simulation.olean.hash",
+        "bytes": 16,
+        "sha256": "ee288c8acc42e1214a43b5204d57985543e4349ce94ce499600fa9cd022711ff"
+      },
+      {
+        "path": "concepts/lib/Lax321932/Simulation.trace",
+        "bytes": 2281,
+        "sha256": "2761da5079182b60d1c888f73ec0cf88ba84b3bcab31e9d3f6b48b036e51074c"
+      },
+      {
+        "path": "concepts/lib/Lax321932/TimeBound.ilean",
+        "bytes": 2619,
+        "sha256": "938f27e68bb604cb2168d6656f16fec61e460f0cf2d8ad77a8f2250f48449fff"
+      },
+      {
+        "path": "concepts/lib/Lax321932/TimeBound.ilean.hash",
+        "bytes": 16,
+        "sha256": "8f90dd9964b2cc1ff1281391a329814a84bb3a0ada5d017e071c7cbd76bf3b89"
+      },
+      {
+        "path": "concepts/lib/Lax321932/TimeBound.olean",
+        "bytes": 14664,
+        "sha256": "ab6d25f7abce56c39f2d2d55d6a15a03a65705c39cf9696c686792c4ad9a5a8d"
+      },
+      {
+        "path": "concepts/lib/Lax321932/TimeBound.olean.hash",
+        "bytes": 16,
+        "sha256": "98b358db68c75d49240053bce65d9008abd596282c063aee3e7b6113a5ec52f8"
+      },
+      {
+        "path": "concepts/lib/Lax321932/TimeBound.trace",
+        "bytes": 2290,
+        "sha256": "c78b6a3fabe48297203b30353f1953c20a93a02a21a0d4e9328aa0e6e8b124ad"
+      },
+      {
+        "path": "concepts/lib/Lax321932/WordRAM.ilean",
+        "bytes": 22742,
+        "sha256": "45fac111ea2060b803fdaf451bd3c50ce59832a8141dc6e185be67f8573f20ef"
+      },
+      {
+        "path": "concepts/lib/Lax321932/WordRAM.ilean.hash",
+        "bytes": 16,
+        "sha256": "2d3e0cb68c3a76b1c0312f8a452c0ff5b539ed85ad2b3f35a28dc61363a564b3"
+      },
+      {
+        "path": "concepts/lib/Lax321932/WordRAM.olean",
+        "bytes": 721288,
+        "sha256": "b28454dd2a8d4e9761fa3bbfcd60c8858d63dc40327bc1ae4343ffb3115311d6"
+      },
+      {
+        "path": "concepts/lib/Lax321932/WordRAM.olean.hash",
+        "bytes": 16,
+        "sha256": "958ec29ea611f29c29f2ecd9a670ec598f26dcba9a22b3c2e06581ed6b0529a8"
+      },
+      {
+        "path": "concepts/lib/Lax321932/WordRAM.trace",
+        "bytes": 2326,
+        "sha256": "51a8515f066637f103c04421c89be6da502d29931890e5b326f25210e5693f51"
+      },
+      {
+        "path": "concepts/lib/Lax321932.ilean",
+        "bytes": 255,
+        "sha256": "dfb447446ee6aeb2cc1fa760451ec8420bd0d72eb14209871de5c117b3b49f7f"
+      },
+      {
+        "path": "concepts/lib/Lax321932.ilean.hash",
+        "bytes": 16,
+        "sha256": "916efe26c4d541effcdbb8803411513ca7604d413526f77c1d3b9cee519039ad"
+      },
+      {
+        "path": "concepts/lib/Lax321932.olean",
+        "bytes": 1864,
+        "sha256": "50c10f9b94e74c07814f2a1e46c855f625938d351d19ce5ac6c6fca357d26167"
+      },
+      {
+        "path": "concepts/lib/Lax321932.olean.hash",
+        "bytes": 16,
+        "sha256": "65557dafdc98c63820bc5a17636ae65ffcd90ac6a8abca00664a6e845eed0202"
+      },
+      {
+        "path": "concepts/lib/Lax321932.trace",
+        "bytes": 2531,
+        "sha256": "b45d672fc7b68d5d29b763ed4885fe052d398518b8263786c9f64122d2a50c0f"
+      },
+      {
+        "path": "concepts/package/lake-manifest.json",
+        "bytes": 3369,
+        "sha256": "e939524c011498a65349215e05204697e8db688d493023db024d0064cdef3318"
+      },
+      {
+        "path": "concepts/package/lakefile.toml",
+        "bytes": 420,
+        "sha256": "d115386f140f4d7466acb2eede7471919f4d1ab1e8431eedfa4495ae9a52ccd4"
+      },
+      {
+        "path": "concepts/package/Lax321932/BackwardSimulation.lean",
+        "bytes": 2807,
+        "sha256": "0073080e70310fdcbcf13fd9c7fbc78226e8ceeea653b30320f48377c0e79923"
+      },
+      {
+        "path": "concepts/package/Lax321932/Simulation.lean",
+        "bytes": 2661,
+        "sha256": "3ff2f8d5d74d8389a39214ea288a6b79e98b174647f2fce1671d2b356fcb8b5b"
+      },
+      {
+        "path": "concepts/package/Lax321932/TimeBound.lean",
+        "bytes": 1561,
+        "sha256": "fdc93a5d9de6a4d252aeb9bb5a16c4f34a0eb0ef21f7648e731a6d3eacbc6991"
+      },
+      {
+        "path": "concepts/package/Lax321932/WordRAM.lean",
+        "bytes": 12408,
+        "sha256": "a19b8cb27e20f8f741c47e5e539522c7c73a8ddc2031a0e1b4b56f1da071e87f"
+      },
+      {
+        "path": "concepts/package/Lax321932.lean",
+        "bytes": 116,
+        "sha256": "288307236bb38b6c2c04e916ac0523a06b237a75ea2553edbbf10166b3556dc6"
+      },
+      {
+        "path": "concepts/package/lean-toolchain",
+        "bytes": 25,
+        "sha256": "302cd63c54178885b89e669f33b38f12f4dd7ae7e5cac537b3203e3768d8fb2b"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Back/Blocks.c",
+        "bytes": 220454,
+        "sha256": "33d3e18dd4f91423edca225938b8587d0284e72f944579703d3eb616522bddab"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Back/Blocks.c.hash",
+        "bytes": 16,
+        "sha256": "0ba4aef63d86c8147e2530c82fd8dd306d3e5c8fe6b1f0953e7e4256d8e0e356"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Back/Compiler.c",
+        "bytes": 259293,
+        "sha256": "5b94726faee1a3a694cafa768afdeac5c76ebd3e1c7b877d5b0de4e79c13f035"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Back/Compiler.c.hash",
+        "bytes": 16,
+        "sha256": "efb4ecbcbda9acbb9f89d1f758ee0abb0999dc2c62ca31f6de4eaafa9d62f982"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Back/Decode.c",
+        "bytes": 87411,
+        "sha256": "9ca83930aa38ed94d6c0f16a20882950f2fb32684e10a0a7f93ae657139d8856"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Back/Decode.c.hash",
+        "bytes": 16,
+        "sha256": "14bae92a8308b6f2d78352e0b08d96d3dd26e82921889a4428037f3ff300d09d"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Back/Exec.c",
+        "bytes": 35360,
+        "sha256": "c2c412e98682693e8fcda567041efbbb0308b4dbb5e165bbb179238bfebd2a66"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Back/Exec.c.hash",
+        "bytes": 16,
+        "sha256": "a71489b6b48d500751e609b8ac592437e5fc61f813d637c8a2193c2b403917f1"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Back/Output.c",
+        "bytes": 2801,
+        "sha256": "f4af2c9e735c1fc318e377af198536dd20e5def044781cab768411e7fbbf3563"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Back/Output.c.hash",
+        "bytes": 16,
+        "sha256": "6307dc3be2e55d84fbed852f6e137d33f6d9879e17412a5ba3cd447e6366ea17"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Back/Prologue.c",
+        "bytes": 1387,
+        "sha256": "b42818e907ff656f774fdd0da7cb096ae0b46494b6ff4f9bbaa44b0ab3c84d17"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Back/Prologue.c.hash",
+        "bytes": 16,
+        "sha256": "3939df6fb636e85abd35727f19a43657357139c0de9a39989a62b8067d9427d3"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Back/Rel.c",
+        "bytes": 2719,
+        "sha256": "f9d0ad673d0a8c71962470ae4eda8b51f0f3ab5bb27525c7914b36d9d6e30802"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Back/Rel.c.hash",
+        "bytes": 16,
+        "sha256": "825a6111f0c6d1bbfeaa5b0f8bc9edab48cc0739ece6248814200af1e84d2ada"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Back/Simulation.c",
+        "bytes": 20522,
+        "sha256": "d2b783bf4be7d0d38caee53495016a6a843cf9b6230b2e7077f7b09620444855"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Back/Simulation.c.hash",
+        "bytes": 16,
+        "sha256": "35ec987789618be7089eb4a1369e45e7be260bd7663fb8f3b608b90f1d533617"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Blocks.c",
+        "bytes": 48045,
+        "sha256": "36c4bf49aca6b018c65dc40b8b2997b53714096b5a9b0a21d0d104533dc316f1"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Blocks.c.hash",
+        "bytes": 16,
+        "sha256": "df50fe997dac6b27a99abea454cc9026df20dbaf186f4595dde8989588dba181"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Compiler.c",
+        "bytes": 137240,
+        "sha256": "a9fe4a8c94d7d62571e5be118772049f8fd64707627c2470f13ee2ee5d51d889"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Compiler.c.hash",
+        "bytes": 16,
+        "sha256": "79fd1976b321c662e2a8e70ab6df989818cbc06b13067dd62e771a1e75b24376"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Exec.c",
+        "bytes": 15052,
+        "sha256": "5af916b9c96546f80f2a8d48c843b1ebda61907622ece39395d4ea26fd181453"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Exec.c.hash",
+        "bytes": 16,
+        "sha256": "04d129b2ecf44cd3a600a8d3e4b7ce231ddde4c4e8ff00fd590d023b5fc28513"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Layout.c",
+        "bytes": 1364,
+        "sha256": "da05ed30635818fae292617b01447fd00f6dd0ccae31cb811b2deaed25acb04e"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Layout.c.hash",
+        "bytes": 16,
+        "sha256": "afd9f13be3f73009643e9e9e029a519f7d0c516b26753d0fbbd4dfbea4560f1f"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Prologue.c",
+        "bytes": 3262,
+        "sha256": "f1ae62c0958bb2714f0952efe9d2b44159f5a6fc0f0129d553f83cf84a60fa2d"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Prologue.c.hash",
+        "bytes": 16,
+        "sha256": "1f40341b5f49ed7a33988d1492127124970a7d9cb2434ffc564fb4daa40381e6"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Sim.c",
+        "bytes": 300332,
+        "sha256": "151738445a5021b80ac371a47e163ab78a29d4b155833489785b741488072c1c"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Sim.c.hash",
+        "bytes": 16,
+        "sha256": "578e3fa4d57f66490a79c1008c99fd209ec7d4a6f612b0cc3a82ab7ab1cd6d21"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Simulation.c",
+        "bytes": 35559,
+        "sha256": "475e5247bdad1818609148fc67284c376f4103a0ee8256d723339cb2fae27dd5"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs/Simulation.c.hash",
+        "bytes": 16,
+        "sha256": "49c0442bd4aad68e92a25ce55d2503101c1ad96265e434cf24825c0ff7d6cd61"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs.c",
+        "bytes": 4968,
+        "sha256": "3c1892c45de7120c190079bd4880f94fe4831dfd87dd820a5fe9de08a767732e"
+      },
+      {
+        "path": "proofs/ir/Lax321932Proofs.c.hash",
+        "bytes": 16,
+        "sha256": "56d63dcba6983ab0494d3f6096147f1904b5c1c6e11091080cfb5e95290c39b3"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Blocks.ilean",
+        "bytes": 47141,
+        "sha256": "5d46dc7f6100446da0d86af7dc68363a9bfce693b9783e85f35b823389a287a4"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Blocks.ilean.hash",
+        "bytes": 16,
+        "sha256": "ebdc64a83e524d30add40f2de616b24aebda16963ab6ede7d8aada4b29af92eb"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Blocks.olean",
+        "bytes": 2489848,
+        "sha256": "35f04f21645854e62ee110d93cb3df892f1da65e82e8b97a27279ef33fd3a217"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Blocks.olean.hash",
+        "bytes": 16,
+        "sha256": "424cb6acc60ea036ea6e90cdf061a052e42af6f471da7f89dc7926644e706e2c"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Blocks.trace",
+        "bytes": 2434,
+        "sha256": "b77605586cf0a737958353849476b440ea42af7360261d5cabc543408ad42757"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Compiler.ilean",
+        "bytes": 24184,
+        "sha256": "cc4e6c326176cb5fef2c6429c6aa442e435f31cbdc199ba40e436d89ddbc44d6"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Compiler.ilean.hash",
+        "bytes": 16,
+        "sha256": "1e90025ea4bdbfbc65bdbd28e01f23f0572ef4b65255e7acd9828c5d19e2412b"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Compiler.olean",
+        "bytes": 667840,
+        "sha256": "e29beb0f4e2efcc372515f5a0c42e01fd8c1c6e5402a07b9ac938d437cbe84e7"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Compiler.olean.hash",
+        "bytes": 16,
+        "sha256": "597f63e9dceb858a331a981f3ae175813223deb335ce30166b1a924d0d2889c7"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Compiler.trace",
+        "bytes": 2392,
+        "sha256": "32d31f196b19bba82749e57b99373a85e329c9a625c7c32019f9a2d2e1ce83e1"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Decode.ilean",
+        "bytes": 7961,
+        "sha256": "cd9048d680dd1eebe95b843f1636d653d18bce364a2ccf8829c87cee0aab0f1b"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Decode.ilean.hash",
+        "bytes": 16,
+        "sha256": "94d25f78f6dc5213dc99e87069080ae923b2a3b418802b06e69681ca3fc2bcb0"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Decode.olean",
+        "bytes": 788416,
+        "sha256": "46612717bee02bead47f88a5880d594a48242d2163eab87a457ae4d7fac55fe3"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Decode.olean.hash",
+        "bytes": 16,
+        "sha256": "0913211c7e7b13a1c5baab78928b61be0e72caf342699ec32a8a92f7774a0b19"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Decode.trace",
+        "bytes": 2267,
+        "sha256": "de4b17f7012b5e6c0d7d733085856a4ca918e36c6af6bf632cd1312a11db45e2"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Exec.ilean",
+        "bytes": 17327,
+        "sha256": "dfb1720c4aac43aa82a026fb98692a02d6b75a78fc29b008120fab171e573621"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Exec.ilean.hash",
+        "bytes": 16,
+        "sha256": "0c639e9ea9efdec39a881a4fe397d0ed721cc3f4104914fa28c948aa6c05d5d4"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Exec.olean",
+        "bytes": 392752,
+        "sha256": "dab10982eae975a5d196c3eccf1fa1611251dafc179b913e113b036d9063dbbd"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Exec.olean.hash",
+        "bytes": 16,
+        "sha256": "cbe59cba1490e51411a7a18bfc99e499611ae58748cca0a1933453b8bcfe2975"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Exec.trace",
+        "bytes": 2263,
+        "sha256": "c00588d6f4e60f65b2c070c66913dd2554be6d18b7d5f6647fa35b2425c39d56"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Output.ilean",
+        "bytes": 20539,
+        "sha256": "0c7f853f79e81604e12aac9b43607cc085b1843eaf826660bce75b612fc83f7a"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Output.ilean.hash",
+        "bytes": 16,
+        "sha256": "8b92e17f3451f3b764994afe7d391b25eeb1f18772cddb0e36f4465449bb0e92"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Output.olean",
+        "bytes": 911040,
+        "sha256": "7f1842a86349d94f921e67a6242de2f1afec1a7ad9b9fe6383da3f01fac3ed95"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Output.olean.hash",
+        "bytes": 16,
+        "sha256": "824e144b2559f68c42fc3c8917151d57d8d8187416ad2cb6a44ff271b925caed"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Output.trace",
+        "bytes": 2442,
+        "sha256": "c3d9a4fbcc8ad406f6e18d2c58290afab206fc9acbfc7b5aa34e5cada347d3fd"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Prologue.ilean",
+        "bytes": 13906,
+        "sha256": "2a23b44afaabadc122818dacd2ea5515026244bff44c06dee42d70463cb04188"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Prologue.ilean.hash",
+        "bytes": 16,
+        "sha256": "c7ecc2a067254e18cfd77413084fd668509bd6585af72ca1502982f46e67647d"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Prologue.olean",
+        "bytes": 1250000,
+        "sha256": "961aa4bec038970932f4df585fd39ed4348f753b6c3dc19f0898b20e41fff04b"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Prologue.olean.hash",
+        "bytes": 16,
+        "sha256": "1d94ed93e1fc86e20fcad81a578a42b874ec5ff121a51c9616722478c79376dd"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Prologue.trace",
+        "bytes": 2287,
+        "sha256": "6dd492b7e7d099c20c39b969f570b7218a36015cb270098fe6b54738032ed714"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Rel.ilean",
+        "bytes": 15623,
+        "sha256": "2d4e9fc1d704bb415620fcec6adb8075e2e80b6671afbfa7e2c81e1378ac6948"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Rel.ilean.hash",
+        "bytes": 16,
+        "sha256": "85f3d9135ecca6f69c5170edba64c36b61691fe1b7c138ff35f2bba42be5e9fc"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Rel.olean",
+        "bytes": 341416,
+        "sha256": "ed512181d3aef511eaf38032b34c9a46945048bd9834ce08fee8c3831b94a0bc"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Rel.olean.hash",
+        "bytes": 16,
+        "sha256": "730b65914e59aeb6352b00d05e1d144cad0765ce83666bf5084d2a9098652ce1"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Rel.trace",
+        "bytes": 2248,
+        "sha256": "caf7cccfe0df925cc7e7267f1a8b8f43e4a7ddd4f1d174f05816556dc860fa4a"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Simulation.ilean",
+        "bytes": 20748,
+        "sha256": "9d0c3e0c3bd740985861be6f8c6d7450a58a0f525379d9e839f43d92222f9284"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Simulation.ilean.hash",
+        "bytes": 16,
+        "sha256": "681702c49bbcbc8d198366b6d66af2c2ce1161f3f2d9b4f84dcc6c41c8e9c076"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Simulation.olean",
+        "bytes": 797480,
+        "sha256": "64dee94c00c5b775b90b14a4c1f2900117722002fb73bb62c9de1f0edf382b57"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Simulation.olean.hash",
+        "bytes": 16,
+        "sha256": "b9cd757d16595a6c295d25b8bda0f9d776411a6852e7a169c47ebcae7576054d"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Back/Simulation.trace",
+        "bytes": 2633,
+        "sha256": "78ecd26ac802b3e48b3de4d395aae2443ebf68dda4d5278203035f1d2315134c"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Blocks.ilean",
+        "bytes": 63035,
+        "sha256": "fddcf73250ff12486bd1d33096bd72954385531fdea18a0d4d29c65fb92693ec"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Blocks.ilean.hash",
+        "bytes": 16,
+        "sha256": "d3b2a3933dba814b2c7645d5280ce8a313861942fb84a69840e8f001bc279155"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Blocks.olean",
+        "bytes": 2274336,
+        "sha256": "70f409b72dfefc22d528dd87c66b648e6d515341e88f08b09260bb3e221fc9db"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Blocks.olean.hash",
+        "bytes": 16,
+        "sha256": "366f93ee26d741754a1b1878c201618437b698331836d52619b536ac9a1afba5"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Blocks.trace",
+        "bytes": 3936,
+        "sha256": "f6d8763a9ba32b7a8498b38cad8be9d0586fdab644d1afb29fa5982b52f0109b"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Compiler.ilean",
+        "bytes": 40858,
+        "sha256": "e94cf430f337eddb46e6d29e30b66edf621a7aa47fae09a97c5ff55beb44cb3f"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Compiler.ilean.hash",
+        "bytes": 16,
+        "sha256": "5da18ffe782a1ebd9677cfcc0f8c997d8f7ae7c948cae7d7a8730069b26d8f4b"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Compiler.olean",
+        "bytes": 514024,
+        "sha256": "4024d2028c9fe25088fe93543fbfaa67aa3f8afc6fe56b1cef9582075b2fc06f"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Compiler.olean.hash",
+        "bytes": 16,
+        "sha256": "546816fbb4d7432a6f64bfd4b17787002647ea121364cb01bed2e054c6b6701c"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Compiler.trace",
+        "bytes": 2532,
+        "sha256": "79d3df3ec0e0a8e132ceda1273ab7f8b826771aad2949af3ec07b8f93f2dcc40"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Exec.ilean",
+        "bytes": 19182,
+        "sha256": "9a9259a20b439158e85cc911c4e5f0a2cbffb17ba8dc9a564fc1e3b99e7749f1"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Exec.ilean.hash",
+        "bytes": 16,
+        "sha256": "be81d96b4b9abc0425cd4580e35c4efcdbad148450f3dfa2eef2760330665876"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Exec.olean",
+        "bytes": 301176,
+        "sha256": "7ba5ce3c4346ef8f45c626efddfbf9c5f6876d33b451aa9297d5b47db4f26602"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Exec.olean.hash",
+        "bytes": 16,
+        "sha256": "de1708fe317cdf56235d7106c6221a6c28a9ebeef8c9fc644c9df958cd1de892"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Exec.trace",
+        "bytes": 2197,
+        "sha256": "c0294ee1ed1962575eabfad58db60eecc1f281fa693f9562a8c7c8980a0f7b91"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Layout.ilean",
+        "bytes": 19970,
+        "sha256": "f18d0fbd9b9c305f85f92541923590cbabb74751c1cee295dbce780e238ee964"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Layout.ilean.hash",
+        "bytes": 16,
+        "sha256": "c133171a0c86d08556ec8b7c2de8dd2cc4f864415b366502c5982083d044956c"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Layout.olean",
+        "bytes": 349496,
+        "sha256": "ab622365ab1954a4e9fdef1d914c80f6b89fd756c239fd3ab5ce2a9a6e7bf22d"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Layout.olean.hash",
+        "bytes": 16,
+        "sha256": "e698c00f4ebe210e1e1bba3fffbe44cdac08a152c428c1970f142706ee924404"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Layout.trace",
+        "bytes": 2232,
+        "sha256": "f8f696490ca5d8b4e19df97c06f7c6b7f2da38ee4a5076f4af714652e51574b6"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Prologue.ilean",
+        "bytes": 39974,
+        "sha256": "674c16b0485a5f6deb716a72e24871e9633c917436606dedd54059d4c6256306"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Prologue.ilean.hash",
+        "bytes": 16,
+        "sha256": "6e4835a55875f6c3a163a24356f67d00ffc4d85070c6f4459671db81d758c352"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Prologue.olean",
+        "bytes": 1047088,
+        "sha256": "1fefdbda6e6a3baf53113a8a911a9a1035684d4f8e585e31ffce69d4c2406043"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Prologue.olean.hash",
+        "bytes": 16,
+        "sha256": "6f3a5803136a8f111b86961846c05ec9aa79a139ef882df0740ed38365975c7c"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Prologue.trace",
+        "bytes": 2242,
+        "sha256": "195ed089b8ccc981a11db507804b4716969f0cb52ddd2dcffcc5314ae0dfa496"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Sim.ilean",
+        "bytes": 23821,
+        "sha256": "c57610778cc324e4138ff62b3898985265577c793a4cfa03d9645e6a73a7eaa1"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Sim.ilean.hash",
+        "bytes": 16,
+        "sha256": "e460ef2f55c24b4d43f316c145e55102adb7ad0974911cdf117ab517f50757d0"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Sim.olean",
+        "bytes": 735432,
+        "sha256": "e60dddd27c6c47e49c5eba6c4928b4d92439eb67f7c37244f532b995fcbaa8d1"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Sim.olean.hash",
+        "bytes": 16,
+        "sha256": "3be1d4c761574ed094b17581044e7e2aa6864969d51e8c9bef7899a31f4d9fca"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Sim.trace",
+        "bytes": 2207,
+        "sha256": "4508e57c86671a82ff09aaed8d63004db0da39cf8d37ee7f7df96f338a9f642d"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Simulation.ilean",
+        "bytes": 29324,
+        "sha256": "947819fe186cf9ea7329c13a95bf1be5f769fbd69ac53206d2d16f083743500a"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Simulation.ilean.hash",
+        "bytes": 16,
+        "sha256": "25ae85061752d7f33f8d37c3c8ece2e5804ba66a56817a0d1e9529afde6430c3"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Simulation.olean",
+        "bytes": 1033792,
+        "sha256": "9ef1752d766f1e6196bc823b186b2d2a9f261bb228673bbfb2638b53aec887c4"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Simulation.olean.hash",
+        "bytes": 16,
+        "sha256": "d93a4c1553b78d53f0f235dcb16b9897b9c446180fd0e2d06bf69a48df167797"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs/Simulation.trace",
+        "bytes": 2550,
+        "sha256": "60200f1145ddfc8a907d4c297bd2fb3c3b890f285864c2389616969d1990a559"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs.ilean",
+        "bytes": 806,
+        "sha256": "d3419272ee6c1fb9cc2473e774a94f5e333d7925654e00610f33a48a1f9935a1"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs.ilean.hash",
+        "bytes": 16,
+        "sha256": "c79288bbff653af39590cc4ef2c19fc3cc7365eefcfeb903ab29aaca55fd6719"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs.olean",
+        "bytes": 2824,
+        "sha256": "2f517ecb9564f92086f6909a7f5a8f7655db315b9b7891a5ca43f670b12e274a"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs.olean.hash",
+        "bytes": 16,
+        "sha256": "aba3d0ce0c0ae52507f3178ad32622a2ce0264b25e450a6cb5f22a2ebdf80e81"
+      },
+      {
+        "path": "proofs/lib/Lax321932Proofs.trace",
+        "bytes": 4455,
+        "sha256": "b6f5f18395c81204e9d173cb1219935b8d8e18b219ed060d0d2be6327747426a"
+      },
+      {
+        "path": "proofs/package/lake-manifest.json",
+        "bytes": 3559,
+        "sha256": "e59679f8cf201978a96ccf3cd6e5a1859ecb6cf660cc94712d705c327e13bdd6"
+      },
+      {
+        "path": "proofs/package/lakefile.toml",
+        "bytes": 491,
+        "sha256": "ea83ea85129763fb70163b64c274e43c344d78ebea6c4bddab4bc8d4af696923"
+      },
+      {
+        "path": "proofs/package/Lax321932Proofs/Back/Blocks.lean",
+        "bytes": 17014,
+        "sha256": "b103a9048480500d376ad7b4fc7075384b02a7b73650a41b096a49fcd38a6098"
+      },
+      {
+        "path": "proofs/package/Lax321932Proofs/Back/Compiler.lean",
+        "bytes": 6885,
+        "sha256": "b42ae601d8a1dcbbca34e87d2dc9c959cc7ded180d462289b5c66c1aa646ca2e"
+      },
+      {
+        "path": "proofs/package/Lax321932Proofs/Back/Decode.lean",
+        "bytes": 4479,
+        "sha256": "3ffb30276499ebf80b9df0bc96de5db71edd9f55e0bbdfe1b2ad6353a14622ee"
+      },
+      {
+        "path": "proofs/package/Lax321932Proofs/Back/Exec.lean",
+        "bytes": 6771,
+        "sha256": "5218a595252f530e10f3a094f649b0e6e461fe60b756175cc969618e9c42667b"
+      },
+      {
+        "path": "proofs/package/Lax321932Proofs/Back/Output.lean",
+        "bytes": 7573,
+        "sha256": "8b5f27dafe8f2ab05e8367ad29be5d0d3ac9a0d2f00980555fa45f9c3a956042"
+      },
+      {
+        "path": "proofs/package/Lax321932Proofs/Back/Prologue.lean",
+        "bytes": 7264,
+        "sha256": "769f5b87014df812c5141331cd2e5e9fef5f30c1798b06b8b7a46727a9501e3a"
+      },
+      {
+        "path": "proofs/package/Lax321932Proofs/Back/Rel.lean",
+        "bytes": 6066,
+        "sha256": "c518b251e426a2decf3f99c8da0730d4538f098770970b59898967304e09907d"
+      },
+      {
+        "path": "proofs/package/Lax321932Proofs/Back/Simulation.lean",
+        "bytes": 7666,
+        "sha256": "79761a7cefe2f758c820d36157eccd89969dd1edc71c76c17188eed65b97e06c"
+      },
+      {
+        "path": "proofs/package/Lax321932Proofs/Blocks.lean",
+        "bytes": 22677,
+        "sha256": "4d888cad82eaf55a8f98259a2b4fb93471b2ebb8745fc23302a5acfcb11bdb6d"
+      },
+      {
+        "path": "proofs/package/Lax321932Proofs/Compiler.lean",
+        "bytes": 8532,
+        "sha256": "201840a5a77ea6a6906a8f700058110d4bf52f9634daf1c97fd50f29f61e788b"
+      },
+      {
+        "path": "proofs/package/Lax321932Proofs/Exec.lean",
+        "bytes": 5314,
+        "sha256": "b5dfde513b571b1f06847c9f58dbe92ad181e625543c929c86d1699ca5838c4b"
+      },
+      {
+        "path": "proofs/package/Lax321932Proofs/Layout.lean",
+        "bytes": 3727,
+        "sha256": "c800cfc4664e67627b52199940f55e8a26fab51b83edde8e70d7d87fb813bb8b"
+      },
+      {
+        "path": "proofs/package/Lax321932Proofs/Prologue.lean",
+        "bytes": 11214,
+        "sha256": "42cb1171c15af02fac2c31081c49a66e6047b5cdec7d138385382a8ee303a670"
+      },
+      {
+        "path": "proofs/package/Lax321932Proofs/Sim.lean",
+        "bytes": 7238,
+        "sha256": "518e9be42217f3c9e858812eb66dfa4417d278704b5ff6e772f06b16e46dd24c"
+      },
+      {
+        "path": "proofs/package/Lax321932Proofs/Simulation.lean",
+        "bytes": 12077,
+        "sha256": "cde620385fd7f7b113f28e54c316c21b24604067c4e88aa22fe83a17b5db98bd"
+      },
+      {
+        "path": "proofs/package/Lax321932Proofs.lean",
+        "bytes": 496,
+        "sha256": "b34626f6a178fb85f0cfce9c3039f29d7c85dd405aac2c0c10e23b48a14bce52"
+      },
+      {
+        "path": "proofs/package/lean-toolchain",
+        "bytes": 25,
+        "sha256": "302cd63c54178885b89e669f33b38f12f4dd7ae7e5cac537b3203e3768d8fb2b"
+      }
+    ],
+    "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:a4f7094ffd25b92a6aaa6b91a16691c396d823724333707574e387cf4648ddb7"
+  },
+  "lastSubmission": {
+    "commentId": 7703868157,
+    "eventCreatedAt": "2026-12-14T15:17:52Z",
+    "record": "1e2c53587e059e5946237be92a8a00ba46b5b105a77b59519f10e6827efc1a97",
+    "buildOutput": "8308bce5b8e47d64e4ff855624dfbbee492dcbca8ae6a7040d47c25ca96e947c",
+    "previous": {
+      "archiveSha": "42f3fd2e2ebe3374a4244327594385f393be4e59",
+      "record": "f51cd10bb1d1be8818b14e3da4e5384be1115b400c7dffe9331ec2bbecca4461",
+      "buildOutput": "4e61a83323a8904437bb7a1340eff909238f2ee85856343837663da9a9744ded"
+    }
   }
 }
