@@ -31,23 +31,241 @@
   "requiredByProofs": [],
   "concepts": [
     {
+      "id": "Lax902677.AtRoot",
+      "path": "concepts/Lax902677/AtRoot.lean",
+      "title": "Two branches at the root",
+      "type": "lemma",
+      "description": "Suppose the root has exactly two neighbours and neither is a leaf. This rooted tree has an integer labelling with the required coverage and distinct sums.\n\nHere the two branches both continue past the first edge. Leaf neighbours of the root can be set aside before treating this case.",
+      "imports": [
+        "Lax902677.RootLabels"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax902677.RootLabels\n\n/-!\n---\ntitle: Two branches at the root\ntype: lemma\n---\nSuppose the root has exactly two neighbours and neither is a leaf. This rooted tree has an integer labelling with the required coverage and distinct sums.\n\nHere the two branches both continue past the first edge. Leaf neighbours of the root can be set aside before treating this case.\n-/\n\nnamespace Lax902677.AtRoot\n\nopen Labels RootLabels\n\naxiom two_at_root :\n    ∀ (V : Type) [Finite V] (G : SimpleGraph V), G.IsTree → ∀ r,\n      (∀ v, G.Adj v r → ¬ leafAt G v r) → (G.neighborSet r).ncard = 2 →\n      ∃ f, good G r f\n\nend Lax902677.AtRoot\n",
+      "statements": [
+        {
+          "id": "Lax902677.AtRoot.two_at_root",
+          "signature": "two_at_root : ∀ (V : Type) [Finite V] (G : SimpleGraph V),\n  G.IsTree →\n    ∀ (r : V),\n      (∀ (v : V), G.Adj v r → Not (Lax902677.Labels.leafAt G v r)) →\n        Eq (G.neighborSet r).ncard 2 → Exists fun f => Lax902677.RootLabels.good G r f",
+          "startLine": 17,
+          "endLine": 20
+        }
+      ]
+    },
+    {
+      "id": "Lax902677.BelowRoot",
+      "path": "concepts/Lax902677/BelowRoot.lean",
+      "title": "Two branches one step below",
+      "type": "lemma",
+      "description": "Suppose the root is a leaf. Delete it temporarily and look at its neighbour $p$. If exactly two branches from $p$ continue beyond one edge, there is a suitable integer labelling of the original rooted tree.\n\nThe zero must be at the original root. Applying the result about two branches at $p$ without accounting for the deleted vertex would put zero in the wrong place.",
+      "imports": [
+        "Lax902677.RootLabels"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax902677.RootLabels\n\n/-!\n---\ntitle: Two branches one step below\ntype: lemma\n---\nSuppose the root is a leaf. Delete it temporarily and look at its neighbour $p$. If exactly two branches from $p$ continue beyond one edge, there is a suitable integer labelling of the original rooted tree.\n\nThe zero must be at the original root. Applying the result about two branches at $p$ without accounting for the deleted vertex would put zero in the wrong place.\n-/\n\nnamespace Lax902677.BelowRoot\n\nopen Labels RootLabels\n\ndef continuing {V : Type} (G : SimpleGraph V) (r : V) : Set V :=\n  {v | G.Adj v r ∧ ¬ leafAt G v r}\n\naxiom two_below_root :\n    ∀ (V : Type) [Finite V] (G : SimpleGraph V), G.IsTree →\n      ∀ r p (h : leafAt G r p),\n        (continuing (G.induce {v | v ≠ r}) ⟨p, h.1.ne.symm⟩).ncard = 2 →\n        ∃ f, good G r f\n\nend Lax902677.BelowRoot\n",
+      "statements": [
+        {
+          "id": "Lax902677.BelowRoot.two_below_root",
+          "signature": "two_below_root : ∀ (V : Type) [Finite V] (G : SimpleGraph V),\n  G.IsTree →\n    ∀ (r p : V) (h : Lax902677.Labels.leafAt G r p),\n      Eq (Lax902677.BelowRoot.continuing (SimpleGraph.induce (Set.ofPred fun v => Ne v r) G) ⟨p, ⋯⟩).ncard 2 →\n        Exists fun f => Lax902677.RootLabels.good G r f",
+          "startLine": 20,
+          "endLine": 24
+        }
+      ]
+    },
+    {
+      "id": "Lax902677.Concentration",
+      "path": "concepts/Lax902677/Concentration.lean",
+      "title": "A few parents carry almost all leaves",
+      "type": "lemma",
+      "description": "Consider a hypothetical sequence of counterexamples to rainbow bijectivity, with strictly increasing orders. A fixed number $K$ of the largest leaf counts must sum to $(1-o(1))n$.",
+      "sections": [
+        {
+          "title": "Why the tail disappears",
+          "markdown": "The large-skeleton result bounds the proportion of nonleaves by $1/s^{100}$. The spread result forces $q_j/n < 1/(s(j+1))$ for every $j\\ge K$. Adding this tail costs at most $(1+\\log n)/s$. Both bounds tend to zero."
+        }
+      ],
+      "imports": [
+        "Lax902677.Dense",
+        "Lax902677.Spread"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax902677.Dense\nimport Lax902677.Spread\n\n/-!\n---\ntitle: A few parents carry almost all leaves\ntype: lemma\n---\nConsider a hypothetical sequence of counterexamples to rainbow bijectivity, with strictly increasing orders. A fixed number $K$ of the largest leaf counts must sum to $(1-o(1))n$.\n\n# Why the tail disappears\n\nThe large-skeleton result bounds the proportion of nonleaves by $1/s^{100}$. The spread result forces $q_j/n < 1/(s(j+1))$ for every $j\\ge K$. Adding this tail costs at most $(1+\\log n)/s$. Both bounds tend to zero.\n-/\n\nnamespace Lax902677.Concentration\n\nopen Filter Labels Spread\nopen scoped Topology\n\naxiom bounded_prefix :\n    ∃ K : ℕ, ∀ (n : ℕ → ℕ) (G : ∀ i, SimpleGraph (Fin (n i))),\n      StrictMono n → (∀ i, 2 ≤ n i) → (∀ i, (G i).IsTree) → (∀ i, ¬ rainbow (G i)) →\n      Tendsto (fun i => ∑ j ∈ Finset.range K, (quota (G i) j : ℝ) / n i) atTop (𝓝 1)\n\nend Lax902677.Concentration\n",
+      "statements": [
+        {
+          "id": "Lax902677.Concentration.bounded_prefix",
+          "signature": "bounded_prefix : Exists fun K =>\n  ∀ (n : Nat → Nat) (G : (i : Nat) → SimpleGraph (Fin (n i))),\n    StrictMono n →\n      (∀ (i : Nat), instLENat.le 2 (n i)) →\n        (∀ (i : Nat), (G i).IsTree) →\n          (∀ (i : Nat), Not (Lax902677.Labels.rainbow (G i))) →\n            Filter.Tendsto\n              (fun i => (Finset.range K).sum fun j => instHDiv.hDiv (Lax902677.Spread.quota (G i) j).cast (n i).cast)\n              Filter.atTop (nhds 1)",
+          "startLine": 21,
+          "endLine": 24
+        }
+      ]
+    },
+    {
+      "id": "Lax902677.Dense",
+      "path": "concepts/Lax902677/Dense.lean",
+      "title": "Trees with many nonleaves",
+      "type": "lemma",
+      "description": "Every sufficiently large tree with at least $n^{1-\\delta}$ nonleaves has a rainbow bijection. The two proofs feeding this step use the number of distinct leaf parents to decide what to reserve.\n\nA counterexample must therefore have almost all its vertices in leaves. The next question is how those leaves are distributed.",
+      "imports": [
+        "Lax902677.Parents",
+        "Lax902677.Paths"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax902677.Paths\nimport Lax902677.Parents\n\n/-!\n---\ntitle: Trees with many nonleaves\ntype: lemma\n---\nEvery sufficiently large tree with at least $n^{1-\\delta}$ nonleaves has a rainbow bijection. The two proofs feeding this step use the number of distinct leaf parents to decide what to reserve.\n\nA counterexample must therefore have almost all its vertices in leaves. The next question is how those leaves are distributed.\n-/\n\nnamespace Lax902677.Dense\n\nopen Labels Skeleton\n\naxiom large_skeleton :\n    ∃ N : ℕ, ∀ n ≥ N, ∀ G : SimpleGraph (Fin n), G.IsTree →\n      (n : ℝ) ^ (1 - δ) ≤ (internalCount G : ℝ) → rainbow G\n\nend Lax902677.Dense\n",
+      "statements": [
+        {
+          "id": "Lax902677.Dense.large_skeleton",
+          "signature": "large_skeleton : Exists fun N =>\n  ∀ (n : Nat),\n    GE.ge n N →\n      ∀ (G : SimpleGraph (Fin n)),\n        G.IsTree →\n          Real.instLE.le (instHPow.hPow n.cast (instHSub.hSub 1 Lax902677.Skeleton.δ))\n              (Lax902677.Skeleton.internalCount G).cast →\n            Lax902677.Labels.rainbow G",
+          "startLine": 18,
+          "endLine": 20
+        }
+      ]
+    },
+    {
       "id": "Lax902677.Harmonious",
       "path": "concepts/Lax902677/Harmonious.lean",
       "title": "The Graham–Sloane conjecture for sufficiently large trees",
       "type": "theorem",
       "description": "There is an integer $N \\ge 2$ such that every finite tree with at least\n$N$ vertices admits a harmonious labelling. The same $N$ works for all\nmaximum degrees.\n\nFor a tree with $m$ edges, a harmonious labelling is a surjection\n$f\\colon V \\to \\mathbb Z/m\\mathbb Z$ for which the sums $f(v)+f(w)$\nover the edges are pairwise distinct. Edges are unordered, so reversing\nthe endpoints gives the same edge.",
+      "sections": [
+        {
+          "title": "How to read the proof network",
+          "markdown": "Start at the final split. Count the leaf neighbours $q(v)$ at each vertex. The rainbow theorem supplies a constant $K$.\n\n* **No vertex dominates.** If $q(v)+K+3\\le n$ everywhere, delete one leaf. A rainbow bijection on the remaining tree misses exactly one edge sum. Restore the leaf to supply it.\n* **One vertex dominates.** Otherwise remove all the leaves at that vertex. The remaining rooted tree has at most $K+2$ vertices. Label it with the root at zero, then use the missing sums on the removed leaves.\n\nThe direct proof checks the whole theorem in one piece. The second proof exposes the two constructions separately. Follow the first branch back to see how paths, spread-out leaves and hubs produce a rainbow bijection. Follow the second for the integer labelling argument."
+        }
+      ],
+      "imports": [
+        "Lax902677.ManyLeaves",
+        "Lax902677.SingleLeaf"
+      ],
+      "mathlibImports": [
+        "Mathlib.Combinatorics.SimpleGraph.Acyclic",
+        "Mathlib.Data.ZMod.Basic"
+      ],
+      "sourceText": "import Lax902677.SingleLeaf\nimport Lax902677.ManyLeaves\nimport Mathlib.Combinatorics.SimpleGraph.Acyclic\nimport Mathlib.Data.ZMod.Basic\n\n/-!\n---\ntitle: The Graham–Sloane conjecture for sufficiently large trees\ntype: theorem\n---\nThere is an integer $N \\ge 2$ such that every finite tree with at least\n$N$ vertices admits a harmonious labelling. The same $N$ works for all\nmaximum degrees.\n\nFor a tree with $m$ edges, a harmonious labelling is a surjection\n$f\\colon V \\to \\mathbb Z/m\\mathbb Z$ for which the sums $f(v)+f(w)$\nover the edges are pairwise distinct. Edges are unordered, so reversing\nthe endpoints gives the same edge.\n\n# How to read the proof network\n\nStart at the final split. Count the leaf neighbours $q(v)$ at each vertex. The rainbow theorem supplies a constant $K$.\n\n* **No vertex dominates.** If $q(v)+K+3\\le n$ everywhere, delete one leaf. A rainbow bijection on the remaining tree misses exactly one edge sum. Restore the leaf to supply it.\n* **One vertex dominates.** Otherwise remove all the leaves at that vertex. The remaining rooted tree has at most $K+2$ vertices. Label it with the root at zero, then use the missing sums on the removed leaves.\n\nThe direct proof checks the whole theorem in one piece. The second proof exposes the two constructions separately. Follow the first branch back to see how paths, spread-out leaves and hubs produce a rainbow bijection. Follow the second for the integer labelling argument.\n-/\n\nnamespace Lax902677.Harmonious\n\nuniverse u\n\naxiom sufficiently_large_trees_are_harmonious :\n    ∃ N : ℕ, 2 ≤ N ∧ ∀ (V : Type u) [Finite V] (G : SimpleGraph V),\n      N ≤ Nat.card V → G.IsTree →\n      ∃ label : V → ZMod G.edgeSet.ncard, Function.Surjective label ∧\n        ∀ ⦃v w x y : V⦄, G.Adj v w → G.Adj x y →\n          label v + label w = label x + label y → s(v,w) = s(x,y)\n\nend Lax902677.Harmonious\n",
+      "statements": [
+        {
+          "id": "Lax902677.Harmonious.sufficiently_large_trees_are_harmonious",
+          "signature": "sufficiently_large_trees_are_harmonious : Exists fun N =>\n  And (instLENat.le 2 N)\n    (∀ (V : Type u) [Finite V] (G : SimpleGraph V),\n      instLENat.le N (Nat.card V) →\n        G.IsTree →\n          Exists fun label =>\n            And (Function.Surjective label)\n              (∀ ⦃v w x y : V⦄,\n                G.Adj v w →\n                  G.Adj x y →\n                    Eq (instHAdd.hAdd (label v) (label w)) (instHAdd.hAdd (label x) (label y)) →\n                      Eq (Sym2.mk v w) (Sym2.mk x y)))",
+          "startLine": 34,
+          "endLine": 39
+        }
+      ]
+    },
+    {
+      "id": "Lax902677.Hubs",
+      "path": "concepts/Lax902677/Hubs.lean",
+      "title": "Completing around a fixed set of hubs",
+      "type": "lemma",
+      "description": "Take a sequence of growing trees and a fixed positive number of distinguished vertices, called hubs. Each hub supports a positive limiting fraction of the tree as leaves. The number of vertices outside these leaf sets is negligible compared with each hub's leaf count.\n\nIf $n-1-q(v)$ tends to infinity at every hub, then eventually these trees have rainbow bijections.",
+      "sections": [
+        {
+          "title": "What remains to be assigned",
+          "markdown": "After removing the hub leaves, the smaller tree records where their parents sit. At a hub labelled $a$, the set of labels $X$ returned to its leaves creates exactly the colours $a+X$. The construction has to keep both the label sets and their translates disjoint. The growing deficit is what separates this argument from the bounded rooted case."
+        }
+      ],
+      "imports": [
+        "Lax902677.Labels"
+      ],
+      "mathlibImports": [
+        "Mathlib.Topology.Instances.Real.Lemmas"
+      ],
+      "sourceText": "import Lax902677.Labels\nimport Mathlib.Topology.Instances.Real.Lemmas\n\n/-!\n---\ntitle: Completing around a fixed set of hubs\ntype: lemma\n---\nTake a sequence of growing trees and a fixed positive number of distinguished vertices, called hubs. Each hub supports a positive limiting fraction of the tree as leaves. The number of vertices outside these leaf sets is negligible compared with each hub's leaf count.\n\nIf $n-1-q(v)$ tends to infinity at every hub, then eventually these trees have rainbow bijections.\n\n# What remains to be assigned\n\nAfter removing the hub leaves, the smaller tree records where their parents sit. At a hub labelled $a$, the set of labels $X$ returned to its leaves creates exactly the colours $a+X$. The construction has to keep both the label sets and their translates disjoint. The growing deficit is what separates this argument from the bounded rooted case.\n-/\n\nnamespace Lax902677.Hubs\n\nopen Filter Labels\nopen scoped Topology\n\naxiom hub_completion :\n    ∀ (n : ℕ → ℕ) (G : ∀ i, SimpleGraph (Fin (n i))),\n      Tendsto n atTop atTop → (∀ i, (G i).IsTree) →\n      ∀ (k : ℕ), 0 < k → ∀ (v : ∀ i, Fin k ↪ Fin (n i)) (a : Fin k → ℝ),\n      (∀ j, 0 < a j) →\n      (∀ j, Tendsto (fun i => (leaves (G i) (v i j) : ℝ) / n i) atTop (𝓝 (a j))) →\n      (∀ j, Tendsto (fun i =>\n        ((n i : ℝ) - ∑ l : Fin k, (leaves (G i) (v i l) : ℝ)) /\n          (leaves (G i) (v i j) : ℝ)) atTop (𝓝 0)) →\n      (∀ j, Tendsto (fun i => (n i : ℝ) - 1 - leaves (G i) (v i j)) atTop atTop) →\n      ∀ᶠ i in atTop, rainbow (G i)\n\nend Lax902677.Hubs\n",
+      "statements": [
+        {
+          "id": "Lax902677.Hubs.hub_completion",
+          "signature": "hub_completion : ∀ (n : Nat → Nat) (G : (i : Nat) → SimpleGraph (Fin (n i))),\n  Filter.Tendsto n Filter.atTop Filter.atTop →\n    (∀ (i : Nat), (G i).IsTree) →\n      ∀ (k : Nat),\n        instLTNat.lt 0 k →\n          ∀ (v : (i : Nat) → Function.Embedding (Fin k) (Fin (n i))) (a : Fin k → Real),\n            (∀ (j : Fin k), Real.instLT.lt 0 (a j)) →\n              (∀ (j : Fin k),\n                  Filter.Tendsto\n                    (fun i =>\n                      instHDiv.hDiv (Lax902677.Labels.leaves (G i) (Function.instFunLikeEmbedding.coe (v i) j)).cast\n                        (n i).cast)\n                    Filter.atTop (nhds (a j))) →\n                (∀ (j : Fin k),\n                    Filter.Tendsto\n                      (fun i =>\n                        instHDiv.hDiv\n                          (instHSub.hSub (n i).cast\n                            (Finset.univ.sum fun l =>\n                              (Lax902677.Labels.leaves (G i) (Function.instFunLikeEmbedding.coe (v i) l)).cast))\n                          (Lax902677.Labels.leaves (G i) (Function.instFunLikeEmbedding.coe (v i) j)).cast)\n                      Filter.atTop (nhds 0)) →\n                  (∀ (j : Fin k),\n                      Filter.Tendsto\n                        (fun i =>\n                          instHSub.hSub (instHSub.hSub (n i).cast 1)\n                            (Lax902677.Labels.leaves (G i) (Function.instFunLikeEmbedding.coe (v i) j)).cast)\n                        Filter.atTop Filter.atTop) →\n                    Filter.Eventually (fun i => Lax902677.Labels.rainbow (G i)) Filter.atTop",
+          "startLine": 23,
+          "endLine": 33
+        }
+      ]
+    },
+    {
+      "id": "Lax902677.Integer",
+      "path": "concepts/Lax902677/Integer.lean",
+      "title": "Integer labels with the root at zero",
+      "type": "theorem",
+      "description": "Every finite tree with a specified root admits integer labels with the root at zero. Each edge sum occurs among the labels, different edges have different sums and the only allowed repetition is one extra zero.",
+      "sections": [
+        {
+          "title": "The two branches of the reduction",
+          "markdown": "Strip off the leaf neighbours of the root. The general constructions handle the easy branch counts. The delicate cases have two continuing branches, either at the root or at its neighbour when the root itself is a leaf."
+        }
+      ],
+      "imports": [
+        "Lax902677.AtRoot",
+        "Lax902677.BelowRoot"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax902677.AtRoot\nimport Lax902677.BelowRoot\n\n/-!\n---\ntitle: Integer labels with the root at zero\ntype: theorem\n---\nEvery finite tree with a specified root admits integer labels with the root at zero. Each edge sum occurs among the labels, different edges have different sums and the only allowed repetition is one extra zero.\n\n# The two branches of the reduction\n\nStrip off the leaf neighbours of the root. The general constructions handle the easy branch counts. The delicate cases have two continuing branches, either at the root or at its neighbour when the root itself is a leaf.\n-/\n\nnamespace Lax902677.Integer\n\nopen RootLabels\n\naxiom rooted_integers :\n    ∀ n, ∀ G : SimpleGraph (Fin n), G.IsTree → ∀ r, ∃ f, good G r f\n\nend Lax902677.Integer\n",
+      "statements": [
+        {
+          "id": "Lax902677.Integer.rooted_integers",
+          "signature": "rooted_integers : ∀ (n : Nat) (G : SimpleGraph (Fin n)), G.IsTree → ∀ (r : Fin n), Exists fun f => Lax902677.RootLabels.good G r f",
+          "startLine": 20,
+          "endLine": 21
+        }
+      ]
+    },
+    {
+      "id": "Lax902677.Labels",
+      "path": "concepts/Lax902677/Labels.lean",
+      "title": "Edge sums and leaf counts",
+      "type": "definition",
+      "description": "An edge $uv$ has colour $f(u)+f(v)$. Call a labelling **rainbow** if no two edges have the same colour.\nA rainbow bijection on $n$ vertices uses all $n$ residues once. A harmonious labelling of that tree uses all $n-1$ residues, so one vertex label repeats.\n\nWrite $q(v)$ for the number of leaves adjacent to $v$. A star on $n$ vertices has a centre with $q(v)=n-1$. This is the statistic that decides which construction to use.",
       "imports": [],
       "mathlibImports": [
         "Mathlib.Combinatorics.SimpleGraph.Acyclic",
         "Mathlib.Data.ZMod.Basic"
       ],
-      "sourceText": "import Mathlib.Combinatorics.SimpleGraph.Acyclic\nimport Mathlib.Data.ZMod.Basic\n\n/-!\n---\ntitle: The Graham–Sloane conjecture for sufficiently large trees\ntype: theorem\n---\nThere is an integer $N \\ge 2$ such that every finite tree with at least\n$N$ vertices admits a harmonious labelling. The same $N$ works for all\nmaximum degrees.\n\nFor a tree with $m$ edges, a harmonious labelling is a surjection\n$f\\colon V \\to \\mathbb Z/m\\mathbb Z$ for which the sums $f(v)+f(w)$\nover the edges are pairwise distinct. Edges are unordered, so reversing\nthe endpoints gives the same edge.\n-/\n\nnamespace Lax902677.Harmonious\n\nuniverse u\n\naxiom sufficiently_large_trees_are_harmonious :\n    ∃ N : ℕ, 2 ≤ N ∧ ∀ (V : Type u) [Finite V] (G : SimpleGraph V),\n      N ≤ Nat.card V → G.IsTree →\n      ∃ label : V → ZMod G.edgeSet.ncard, Function.Surjective label ∧\n        ∀ ⦃v w x y : V⦄, G.Adj v w → G.Adj x y →\n          label v + label w = label x + label y → s(v,w) = s(x,y)\n\nend Lax902677.Harmonious\n",
+      "sourceText": "import Mathlib.Combinatorics.SimpleGraph.Acyclic\nimport Mathlib.Data.ZMod.Basic\n\n/-!\n---\ntitle: Edge sums and leaf counts\ntype: definition\n---\nAn edge $uv$ has colour $f(u)+f(v)$. Call a labelling **rainbow** if no two edges have the same colour.\nA rainbow bijection on $n$ vertices uses all $n$ residues once. A harmonious labelling of that tree uses all $n-1$ residues, so one vertex label repeats.\n\nWrite $q(v)$ for the number of leaves adjacent to $v$. A star on $n$ vertices has a centre with $q(v)=n-1$. This is the statistic that decides which construction to use.\n-/\n\nnamespace Lax902677.Labels\n\nvariable {V A : Type*}\n\ndef colour [AddCommMagma A] (f : V → A) : Sym2 V → A :=\n  Sym2.lift ⟨fun u v => f u + f v, fun u v => add_comm (f u) (f v)⟩\n\ndef distinct [AddCommMagma A] (G : SimpleGraph V) (f : V → A) : Prop :=\n  Set.InjOn (colour f) G.edgeSet\n\ndef leafAt (G : SimpleGraph V) (v r : V) : Prop :=\n  G.Adj v r ∧ ∀ w, G.Adj v w → w = r\n\nnoncomputable def leaves (G : SimpleGraph V) (r : V) : ℕ :=\n  {v | leafAt G v r}.ncard\n\ndef rainbow {n : ℕ} (G : SimpleGraph (Fin n)) : Prop :=\n  ∃ f : Fin n → ZMod n, Function.Bijective f ∧ distinct G f\n\ndef harmonious {n : ℕ} (G : SimpleGraph (Fin n)) : Prop :=\n  ∃ f : Fin n → ZMod (n - 1), Function.Surjective f ∧ distinct G f\n\nend Lax902677.Labels\n",
+      "statements": []
+    },
+    {
+      "id": "Lax902677.ManyLeaves",
+      "path": "concepts/Lax902677/ManyLeaves.lean",
+      "title": "Restore all leaves at one root",
+      "type": "lemma",
+      "description": "Fix $K$. If some vertex has more than $n-K-3$ leaf neighbours, removing all of them leaves at most $K+2$ vertices. For sufficiently large $n$ this gives a harmonious labelling of the original tree.",
+      "sections": [
+        {
+          "title": "A five-edge example",
+          "markdown": "Start with a path rooted at one end and labelled $0,1,-1$. Its sums are $1,0$. Reduce modulo $5$, giving vertex labels $0,1,4$. The unused sums are $2,3,4$. Attach three leaves to the root and give them precisely those labels.\n\nBecause the root has label zero, the new sums are $2,3,4$. Now every sum occurs once and the vertex label $4$ occurs twice. Notice that $4$ was already a vertex label. Restoring the leaves uses the missing **sums**, which include every missing label."
+        }
+      ],
+      "imports": [
+        "Lax902677.Modular"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax902677.Modular\n\n/-!\n---\ntitle: Restore all leaves at one root\ntype: lemma\n---\nFix $K$. If some vertex has more than $n-K-3$ leaf neighbours, removing all of them leaves at most $K+2$ vertices. For sufficiently large $n$ this gives a harmonious labelling of the original tree.\n\n# A five-edge example\n\nStart with a path rooted at one end and labelled $0,1,-1$. Its sums are $1,0$. Reduce modulo $5$, giving vertex labels $0,1,4$. The unused sums are $2,3,4$. Attach three leaves to the root and give them precisely those labels.\n\nBecause the root has label zero, the new sums are $2,3,4$. Now every sum occurs once and the vertex label $4$ occurs twice. Notice that $4$ was already a vertex label. Restoring the leaves uses the missing **sums**, which include every missing label.\n-/\n\nnamespace Lax902677.ManyLeaves\n\nopen Labels\n\naxiom restore_many :\n    ∀ K : ℕ, ∃ N : ℕ, ∀ n ≥ N, ∀ G : SimpleGraph (Fin n), G.IsTree →\n      (∃ r, n < K + 3 + leaves G r) → harmonious G\n\nend Lax902677.ManyLeaves\n",
       "statements": [
         {
-          "id": "Lax902677.Harmonious.sufficiently_large_trees_are_harmonious",
-          "signature": "sufficiently_large_trees_are_harmonious : Exists fun N =>\n  And (instLENat.le 2 N)\n    (∀ (V : Type u) [Finite V] (G : SimpleGraph V),\n      instLENat.le N (Nat.card V) →\n        G.IsTree →\n          Exists fun label =>\n            And (Function.Surjective label)\n              (∀ ⦃v w x y : V⦄,\n                G.Adj v w →\n                  G.Adj x y →\n                    Eq (instHAdd.hAdd (label v) (label w)) (instHAdd.hAdd (label x) (label y)) →\n                      Eq (Sym2.mk v w) (Sym2.mk x y)))",
-          "startLine": 23,
-          "endLine": 28
+          "id": "Lax902677.ManyLeaves.restore_many",
+          "signature": "restore_many : ∀ (K : Nat),\n  Exists fun N =>\n    ∀ (n : Nat),\n      GE.ge n N →\n        ∀ (G : SimpleGraph (Fin n)),\n          G.IsTree →\n            (Exists fun r => instLTNat.lt n (instHAdd.hAdd (instHAdd.hAdd K 3) (Lax902677.Labels.leaves G r))) →\n              Lax902677.Labels.harmonious G",
+          "startLine": 21,
+          "endLine": 23
+        }
+      ]
+    },
+    {
+      "id": "Lax902677.Modular",
+      "path": "concepts/Lax902677/Modular.lean",
+      "title": "One modulus bound for every small core",
+      "type": "lemma",
+      "description": "Fix a bound $L$ on the number of vertices. For every sufficiently large modulus $m$, every rooted tree of order at most $L$ has a labelling modulo $m$ with the root at zero, distinct edge sums and every sum present as a vertex label.",
+      "sections": [
+        {
+          "title": "Why one bound works",
+          "markdown": "Choose an integer labelling for each numbered rooted tree of order at most $L$. There are finitely many of them. Take a bound larger than every difference between labels in any one labelling. Since edge sums are labels, reduction modulo $m$ cannot merge two sums once $m$ reaches this bound."
+        }
+      ],
+      "imports": [
+        "Lax902677.Integer"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax902677.Integer\n\n/-!\n---\ntitle: One modulus bound for every small core\ntype: lemma\n---\nFix a bound $L$ on the number of vertices. For every sufficiently large modulus $m$, every rooted tree of order at most $L$ has a labelling modulo $m$ with the root at zero, distinct edge sums and every sum present as a vertex label.\n\n# Why one bound works\n\nChoose an integer labelling for each numbered rooted tree of order at most $L$. There are finitely many of them. Take a bound larger than every difference between labels in any one labelling. Since edge sums are labels, reduction modulo $m$ cannot merge two sums once $m$ reaches this bound.\n-/\n\nnamespace Lax902677.Modular\n\nopen Labels\n\naxiom uniform_modulus :\n    ∀ L : ℕ, ∃ B : ℕ, ∀ n ≤ L, ∀ G : SimpleGraph (Fin n), G.IsTree →\n      ∀ r m, B ≤ m → ∃ f : Fin n → ZMod m,\n        f r = 0 ∧ distinct G f ∧ Set.MapsTo (colour f) G.edgeSet (Set.range f)\n\nend Lax902677.Modular\n",
+      "statements": [
+        {
+          "id": "Lax902677.Modular.uniform_modulus",
+          "signature": "uniform_modulus : ∀ (L : Nat),\n  Exists fun B =>\n    ∀ (n : Nat),\n      instLENat.le n L →\n        ∀ (G : SimpleGraph (Fin n)),\n          G.IsTree →\n            ∀ (r : Fin n) (m : Nat),\n              instLENat.le B m →\n                Exists fun f =>\n                  And (Eq (f r) 0)\n                    (And (Lax902677.Labels.distinct G f)\n                      (Set.MapsTo (Lax902677.Labels.colour f) G.edgeSet (Set.range f)))",
+          "startLine": 19,
+          "endLine": 22
         }
       ]
     },
@@ -57,17 +275,182 @@
       "title": "Multiplicities of the vertex labels and edge sums",
       "type": "corollary",
       "description": "For every sufficiently large tree with $m$ edges, the vertices can be\nlabelled in $\\mathbb Z/m\\mathbb Z$ so that one residue occurs twice\nand every other residue occurs once. Each residue also occurs exactly\nonce as the sum of the labels of an edge.\n\nThe edge sum is well defined on unordered pairs by commutativity.",
+      "sections": [
+        {
+          "title": "The extra vertex",
+          "markdown": "A tree with $m$ edges has $m+1$ vertices. Put one vertex in each of the $m$ label classes. Exactly one vertex remains, so exactly one class gets a second member. Distinct sums on $m$ edges already account for every residue."
+        }
+      ],
       "imports": [
         "Lax902677.Harmonious"
       ],
       "mathlibImports": [],
-      "sourceText": "import Lax902677.Harmonious\n\n/-!\n---\ntitle: Multiplicities of the vertex labels and edge sums\ntype: corollary\n---\nFor every sufficiently large tree with $m$ edges, the vertices can be\nlabelled in $\\mathbb Z/m\\mathbb Z$ so that one residue occurs twice\nand every other residue occurs once. Each residue also occurs exactly\nonce as the sum of the labels of an edge.\n\nThe edge sum is well defined on unordered pairs by commutativity.\n-/\n\nnamespace Lax902677.Multiplicities\n\nuniverse u\n\ndef edgeSum {V : Type u} {m : ℕ} (label : V → ZMod m) : Sym2 V → ZMod m :=\n  Sym2.lift ⟨fun v w => label v + label w, fun v w => add_comm (label v) (label w)⟩\n\naxiom harmonious_trees_exact_counts :\n    ∃ N : ℕ, 2 ≤ N ∧ ∀ (V : Type u) [Finite V] (G : SimpleGraph V),\n      N ≤ Nat.card V → G.IsTree →\n      ∃ (label : V → ZMod G.edgeSet.ncard) (c : ZMod G.edgeSet.ncard),\n        Nat.card {v // label v = c} = 2 ∧\n        (∀ d ≠ c, Nat.card {v // label v = d} = 1) ∧\n        Function.Bijective (fun e : G.edgeSet => edgeSum label e)\n\nend Lax902677.Multiplicities\n",
+      "sourceText": "import Lax902677.Harmonious\n\n/-!\n---\ntitle: Multiplicities of the vertex labels and edge sums\ntype: corollary\n---\nFor every sufficiently large tree with $m$ edges, the vertices can be\nlabelled in $\\mathbb Z/m\\mathbb Z$ so that one residue occurs twice\nand every other residue occurs once. Each residue also occurs exactly\nonce as the sum of the labels of an edge.\n\nThe edge sum is well defined on unordered pairs by commutativity.\n\n# The extra vertex\n\nA tree with $m$ edges has $m+1$ vertices. Put one vertex in each of the $m$ label classes. Exactly one vertex remains, so exactly one class gets a second member. Distinct sums on $m$ edges already account for every residue.\n-/\n\nnamespace Lax902677.Multiplicities\n\nuniverse u\n\ndef edgeSum {V : Type u} {m : ℕ} (label : V → ZMod m) : Sym2 V → ZMod m :=\n  Sym2.lift ⟨fun v w => label v + label w, fun v w => add_comm (label v) (label w)⟩\n\naxiom harmonious_trees_exact_counts :\n    ∃ N : ℕ, 2 ≤ N ∧ ∀ (V : Type u) [Finite V] (G : SimpleGraph V),\n      N ≤ Nat.card V → G.IsTree →\n      ∃ (label : V → ZMod G.edgeSet.ncard) (c : ZMod G.edgeSet.ncard),\n        Nat.card {v // label v = c} = 2 ∧\n        (∀ d ≠ c, Nat.card {v // label v = d} = 1) ∧\n        Function.Bijective (fun e : G.edgeSet => edgeSum label e)\n\nend Lax902677.Multiplicities\n",
       "statements": [
         {
           "id": "Lax902677.Multiplicities.harmonious_trees_exact_counts",
           "signature": "harmonious_trees_exact_counts : Exists fun N =>\n  And (instLENat.le 2 N)\n    (∀ (V : Type u) [Finite V] (G : SimpleGraph V),\n      instLENat.le N (Nat.card V) →\n        G.IsTree →\n          Exists fun label =>\n            Exists fun c =>\n              And (Eq (Nat.card (Subtype fun v => Eq (label v) c)) 2)\n                (And (∀ (d : ZMod G.edgeSet.ncard), Ne d c → Eq (Nat.card (Subtype fun v => Eq (label v) d)) 1)\n                  (Function.Bijective fun e => Lax902677.Multiplicities.edgeSum label e.val)))",
-          "startLine": 23,
-          "endLine": 29
+          "startLine": 27,
+          "endLine": 33
+        }
+      ]
+    },
+    {
+      "id": "Lax902677.Parents",
+      "path": "concepts/Lax902677/Parents.lean",
+      "title": "Many leaf parents give choices",
+      "type": "lemma",
+      "description": "Suppose the skeleton is large and at least $n^{1-2\\delta}$ vertices of it have leaf neighbours. Every sufficiently large such tree admits a rainbow bijection.",
+      "sections": [
+        {
+          "title": "Why distinct parents matter",
+          "markdown": "Reserve one leaf at each of many different parents. If the parent has label $a$, placing an unused label $x$ at its leaf creates the sum $a+x$. Different parents give different translates. The proof uses this freedom to assign the remaining labels without reusing an edge sum."
+        }
+      ],
+      "imports": [
+        "Lax902677.Skeleton"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax902677.Skeleton\n\n/-!\n---\ntitle: Many leaf parents give choices\ntype: lemma\n---\nSuppose the skeleton is large and at least $n^{1-2\\delta}$ vertices of it have leaf neighbours. Every sufficiently large such tree admits a rainbow bijection.\n\n# Why distinct parents matter\n\nReserve one leaf at each of many different parents. If the parent has label $a$, placing an unused label $x$ at its leaf creates the sum $a+x$. Different parents give different translates. The proof uses this freedom to assign the remaining labels without reusing an edge sum.\n-/\n\nnamespace Lax902677.Parents\n\nopen Filter Labels Skeleton\n\naxiom rainbow_from_parents :\n    ∀ᶠ n : ℕ in atTop, ∀ [NeZero n] (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]\n      [Fintype (core G)], G.IsTree →\n      (n : ℝ) ^ (1 - δ) ≤ (Fintype.card (core G) : ℝ) →\n      (n : ℝ) ^ (1 - 2 * δ) ≤ (parents G : ℝ) → rainbow G\n\nend Lax902677.Parents\n",
+      "statements": [
+        {
+          "id": "Lax902677.Parents.rainbow_from_parents",
+          "signature": "rainbow_from_parents : Filter.Eventually\n  (fun n =>\n    ∀ [NeZero n] (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] [inst : Fintype (Lax902677.Skeleton.core G).Elem],\n      G.IsTree →\n        Real.instLE.le (instHPow.hPow n.cast (instHSub.hSub 1 Lax902677.Skeleton.δ))\n            (Fintype.card (Lax902677.Skeleton.core G).Elem).cast →\n          Real.instLE.le (instHPow.hPow n.cast (instHSub.hSub 1 (instHMul.hMul 2 Lax902677.Skeleton.δ)))\n              (Lax902677.Skeleton.parents G).cast →\n            Lax902677.Labels.rainbow G)\n  Filter.atTop",
+          "startLine": 19,
+          "endLine": 23
+        }
+      ]
+    },
+    {
+      "id": "Lax902677.Paths",
+      "path": "concepts/Lax902677/Paths.lean",
+      "title": "Few leaf parents give paths",
+      "type": "lemma",
+      "description": "Suppose the skeleton is large but at most $n^{1-2\\delta}$ of its vertices have leaf neighbours. Every sufficiently large such tree admits a rainbow bijection.",
+      "sections": [
+        {
+          "title": "Where the flexibility comes from",
+          "markdown": "Each leaf of the skeleton must have had a leaf neighbour in the original tree. A tree with few leaves also has few branching vertices. Most of this large skeleton therefore consists of degree-two vertices. The proof reserves disjoint stretches of paths and uses their internal vertices to finish the labelling."
+        }
+      ],
+      "imports": [
+        "Lax902677.Skeleton"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax902677.Skeleton\n\n/-!\n---\ntitle: Few leaf parents give paths\ntype: lemma\n---\nSuppose the skeleton is large but at most $n^{1-2\\delta}$ of its vertices have leaf neighbours. Every sufficiently large such tree admits a rainbow bijection.\n\n# Where the flexibility comes from\n\nEach leaf of the skeleton must have had a leaf neighbour in the original tree. A tree with few leaves also has few branching vertices. Most of this large skeleton therefore consists of degree-two vertices. The proof reserves disjoint stretches of paths and uses their internal vertices to finish the labelling.\n-/\n\nnamespace Lax902677.Paths\n\nopen Filter Labels Skeleton\n\naxiom rainbow_from_paths :\n    ∀ᶠ n : ℕ in atTop, ∀ [NeZero n] (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]\n      [Fintype (core G)], G.IsTree →\n      (n : ℝ) ^ (1 - δ) ≤ (Fintype.card (core G) : ℝ) →\n      (parents G : ℝ) ≤ (n : ℝ) ^ (1 - 2 * δ) → rainbow G\n\nend Lax902677.Paths\n",
+      "statements": [
+        {
+          "id": "Lax902677.Paths.rainbow_from_paths",
+          "signature": "rainbow_from_paths : Filter.Eventually\n  (fun n =>\n    ∀ [NeZero n] (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] [inst : Fintype (Lax902677.Skeleton.core G).Elem],\n      G.IsTree →\n        Real.instLE.le (instHPow.hPow n.cast (instHSub.hSub 1 Lax902677.Skeleton.δ))\n            (Fintype.card (Lax902677.Skeleton.core G).Elem).cast →\n          Real.instLE.le (Lax902677.Skeleton.parents G).cast\n              (instHPow.hPow n.cast (instHSub.hSub 1 (instHMul.hMul 2 Lax902677.Skeleton.δ))) →\n            Lax902677.Labels.rainbow G)\n  Filter.atTop",
+          "startLine": 19,
+          "endLine": 23
+        }
+      ]
+    },
+    {
+      "id": "Lax902677.Rainbow",
+      "path": "concepts/Lax902677/Rainbow.lean",
+      "title": "Rainbow bijections away from stars",
+      "type": "theorem",
+      "description": "There are constants $K,N$ such that an $n$-vertex tree with $n\\ge N$ has a bijection to $\\mathbb Z/n\\mathbb Z$ with distinct edge sums whenever $n-1-q(v)\\ge K$ at every vertex $v$.",
+      "sections": [
+        {
+          "title": "Why this is the right modulus",
+          "markdown": "The main theorem asks for $m$ residues on $m+1$ vertices. Deleting one leaf leaves $m$ vertices. It is on this smaller tree that a bijection to the $m$ residues is useful."
+        }
+      ],
+      "imports": [
+        "Lax902677.Concentration",
+        "Lax902677.Hubs"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax902677.Concentration\nimport Lax902677.Hubs\n\n/-!\n---\ntitle: Rainbow bijections away from stars\ntype: theorem\n---\nThere are constants $K,N$ such that an $n$-vertex tree with $n\\ge N$ has a bijection to $\\mathbb Z/n\\mathbb Z$ with distinct edge sums whenever $n-1-q(v)\\ge K$ at every vertex $v$.\n\n# Why this is the right modulus\n\nThe main theorem asks for $m$ residues on $m+1$ vertices. Deleting one leaf leaves $m$ vertices. It is on this smaller tree that a bijection to the $m$ residues is useful.\n-/\n\nnamespace Lax902677.Rainbow\n\nopen Labels\n\naxiom rainbow_away_from_stars :\n    ∃ K N : ℕ, ∀ n ≥ N, ∀ G : SimpleGraph (Fin n), G.IsTree →\n      (∀ r, K + 1 + leaves G r ≤ n) → rainbow G\n\nend Lax902677.Rainbow\n",
+      "statements": [
+        {
+          "id": "Lax902677.Rainbow.rainbow_away_from_stars",
+          "signature": "rainbow_away_from_stars : Exists fun K =>\n  Exists fun N =>\n    ∀ (n : Nat),\n      GE.ge n N →\n        ∀ (G : SimpleGraph (Fin n)),\n          G.IsTree →\n            (∀ (r : Fin n), instLENat.le (instHAdd.hAdd (instHAdd.hAdd K 1) (Lax902677.Labels.leaves G r)) n) →\n              Lax902677.Labels.rainbow G",
+          "startLine": 20,
+          "endLine": 22
+        }
+      ]
+    },
+    {
+      "id": "Lax902677.RootLabels",
+      "path": "concepts/Lax902677/RootLabels.lean",
+      "title": "What the root must remember",
+      "type": "definition",
+      "description": "Give the root the integer label zero. Every edge sum must be a vertex label and the edge sums must be distinct. Only zero may repeat, and at most one vertex besides the root may carry it.\n\nThe coverage condition is the key. Any residue missing from the old vertex labels will also be missing from the old edge sums. A new leaf at the root can supply both at once.",
+      "imports": [
+        "Lax902677.Labels"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax902677.Labels\n\n/-!\n---\ntitle: What the root must remember\ntype: definition\n---\nGive the root the integer label zero. Every edge sum must be a vertex label and the edge sums must be distinct. Only zero may repeat, and at most one vertex besides the root may carry it.\n\nThe coverage condition is the key. Any residue missing from the old vertex labels will also be missing from the old edge sums. A new leaf at the root can supply both at once.\n-/\n\nnamespace Lax902677.RootLabels\n\nopen Labels\n\ndef good {V : Type} (G : SimpleGraph V) (r : V) (f : V → ℤ) : Prop :=\n  f r = 0 ∧\n  (∀ u v, f u = f v → u = v ∨ f u = 0) ∧\n  (∀ u v, u ≠ r → v ≠ r → f u = 0 → f v = 0 → u = v) ∧\n  distinct G f ∧ Set.MapsTo (colour f) G.edgeSet (Set.range f)\n\nend Lax902677.RootLabels\n",
+      "statements": []
+    },
+    {
+      "id": "Lax902677.SingleLeaf",
+      "path": "concepts/Lax902677/SingleLeaf.lean",
+      "title": "Restore one leaf with the missing sum",
+      "type": "lemma",
+      "description": "For some $K$ and all sufficiently large $n$, if $q(v)+K+3\\le n$ at every vertex, the tree has a harmonious labelling modulo $n-1$.",
+      "sections": [
+        {
+          "title": "A four-edge example",
+          "markdown": "Delete the last vertex of a path with four edges. On the remaining path put $0,2,1,3$ in order. The edge sums modulo $4$ are $2,3,0$. The missing sum is $1$ and the parent has label $3$. Return the leaf with label $1-3=2$ modulo $4$. Now the labels are $0,2,1,3,2$ and the four edge sums are $2,3,0,1$. This small example illustrates the extension step."
+        }
+      ],
+      "imports": [
+        "Lax902677.Rainbow"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax902677.Rainbow\n\n/-!\n---\ntitle: Restore one leaf with the missing sum\ntype: lemma\n---\nFor some $K$ and all sufficiently large $n$, if $q(v)+K+3\\le n$ at every vertex, the tree has a harmonious labelling modulo $n-1$.\n\n# A four-edge example\n\nDelete the last vertex of a path with four edges. On the remaining path put $0,2,1,3$ in order. The edge sums modulo $4$ are $2,3,0$. The missing sum is $1$ and the parent has label $3$. Return the leaf with label $1-3=2$ modulo $4$. Now the labels are $0,2,1,3,2$ and the four edge sums are $2,3,0,1$. This small example illustrates the extension step.\n-/\n\nnamespace Lax902677.SingleLeaf\n\nopen Labels\n\naxiom restore_one :\n    ∃ K N : ℕ, ∀ n ≥ N, ∀ G : SimpleGraph (Fin n), G.IsTree →\n      (∀ r, K + 3 + leaves G r ≤ n) → harmonious G\n\nend Lax902677.SingleLeaf\n",
+      "statements": [
+        {
+          "id": "Lax902677.SingleLeaf.restore_one",
+          "signature": "restore_one : Exists fun K =>\n  Exists fun N =>\n    ∀ (n : Nat),\n      GE.ge n N →\n        ∀ (G : SimpleGraph (Fin n)),\n          G.IsTree →\n            (∀ (r : Fin n), instLENat.le (instHAdd.hAdd (instHAdd.hAdd K 3) (Lax902677.Labels.leaves G r)) n) →\n              Lax902677.Labels.harmonious G",
+          "startLine": 19,
+          "endLine": 21
+        }
+      ]
+    },
+    {
+      "id": "Lax902677.Skeleton",
+      "path": "concepts/Lax902677/Skeleton.lean",
+      "title": "Where do the leaves sit?",
+      "type": "definition",
+      "description": "Remove the leaves once. What remains is the **skeleton**. A vertex of the skeleton is a leaf parent if it had a leaf neighbour in the original tree.\n\nFor the quantitative split put $\\delta=10^{-9}$. A tree has a large skeleton if at least $n^{1-\\delta}$ vertices are nonleaves. Inside that case we compare the number of leaf parents with $n^{1-2\\delta}$.",
+      "imports": [
+        "Lax902677.Labels"
+      ],
+      "mathlibImports": [
+        "Mathlib.Analysis.SpecialFunctions.Pow.Real"
+      ],
+      "sourceText": "import Lax902677.Labels\nimport Mathlib.Analysis.SpecialFunctions.Pow.Real\n\n/-!\n---\ntitle: Where do the leaves sit?\ntype: definition\n---\nRemove the leaves once. What remains is the **skeleton**. A vertex of the skeleton is a leaf parent if it had a leaf neighbour in the original tree.\n\nFor the quantitative split put $\\delta=10^{-9}$. A tree has a large skeleton if at least $n^{1-\\delta}$ vertices are nonleaves. Inside that case we compare the number of leaf parents with $n^{1-2\\delta}$.\n-/\n\nnamespace Lax902677.Skeleton\n\nopen Labels Finset\nopen scoped Classical\nnoncomputable section\n\ndef δ : ℝ := 1 / 10 ^ (9 : ℕ)\n\nvariable {n : ℕ}\n\ndef core (G : SimpleGraph (Fin n)) : Set (Fin n) :=\n  {v | ¬ (G.neighborSet v).Subsingleton}\n\ndef parents (G : SimpleGraph (Fin n)) [Fintype (core G)] : ℕ :=\n  (univ.filter fun v : core G => ∃ w, leafAt G w v.val).card\n\ndef internalCount (G : SimpleGraph (Fin n)) : ℕ :=\n  (univ \\ univ.biUnion (fun r => univ.filter fun v => leafAt G v r)).card\n\nend\n\nend Lax902677.Skeleton\n",
+      "statements": []
+    },
+    {
+      "id": "Lax902677.Spread",
+      "path": "concepts/Lax902677/Spread.lean",
+      "title": "Leaves spread over many parents",
+      "type": "lemma",
+      "description": "Sort the leaf counts as $q_0\\ge q_1\\ge\\cdots$ and put $s=n^{\\delta/100}$. For some fixed $K$, a sufficiently large tree with at most $n/s^{100}$ nonleaves admits a rainbow bijection if $(j+1)q_j\\ge n/s$ for some $j\\ge K$.",
+      "sections": [
+        {
+          "title": "Reading the inequality",
+          "markdown": "The first $j+1$ parents each have at least $q_j$ leaves. Choosing $q_j$ leaves from each gives a large collection in equally sized groups. The construction can use these groups even when the largest few parents have very unequal numbers of leaves."
+        }
+      ],
+      "imports": [
+        "Lax902677.Skeleton"
+      ],
+      "mathlibImports": [],
+      "sourceText": "import Lax902677.Skeleton\n\n/-!\n---\ntitle: Leaves spread over many parents\ntype: lemma\n---\nSort the leaf counts as $q_0\\ge q_1\\ge\\cdots$ and put $s=n^{\\delta/100}$. For some fixed $K$, a sufficiently large tree with at most $n/s^{100}$ nonleaves admits a rainbow bijection if $(j+1)q_j\\ge n/s$ for some $j\\ge K$.\n\n# Reading the inequality\n\nThe first $j+1$ parents each have at least $q_j$ leaves. Choosing $q_j$ leaves from each gives a large collection in equally sized groups. The construction can use these groups even when the largest few parents have very unequal numbers of leaves.\n-/\n\nnamespace Lax902677.Spread\n\nopen Labels Skeleton\nnoncomputable section\n\ndef scale (n : ℕ) : ℝ := (n : ℝ) ^ (δ / 100)\n\ndef ranking {n : ℕ} (G : SimpleGraph (Fin n)) : List (Fin n) :=\n  (Finset.univ : Finset (Fin n)).toList.mergeSort\n    (fun u v => decide (leaves G v ≤ leaves G u))\n\ndef quota {n : ℕ} (G : SimpleGraph (Fin n)) (j : ℕ) : ℕ :=\n  if h : j < (ranking G).length then leaves G ((ranking G)[j]'h) else 0\n\naxiom spread_leaves :\n    ∃ K N : ℕ, ∀ n ≥ N, ∀ G : SimpleGraph (Fin n), G.IsTree →\n      (internalCount G : ℝ) ≤ (n : ℝ) / scale n ^ (100 : ℕ) →\n      (∃ j ≥ K, (n : ℝ) / scale n ≤ ((j + 1 : ℕ) : ℝ) * quota G j) →\n      rainbow G\n\nend\n\nend Lax902677.Spread\n",
+      "statements": [
+        {
+          "id": "Lax902677.Spread.spread_leaves",
+          "signature": "spread_leaves : Exists fun K =>\n  Exists fun N =>\n    ∀ (n : Nat),\n      GE.ge n N →\n        ∀ (G : SimpleGraph (Fin n)),\n          G.IsTree →\n            Real.instLE.le (Lax902677.Skeleton.internalCount G).cast\n                (instHDiv.hDiv n.cast (instHPow.hPow (Lax902677.Spread.scale n) 100)) →\n              (Exists fun j =>\n                  And (GE.ge j K)\n                    (Real.instLE.le (instHDiv.hDiv n.cast (Lax902677.Spread.scale n))\n                      (instHMul.hMul (instHAdd.hAdd j 1).cast (Lax902677.Spread.quota G j).cast))) →\n                Lax902677.Labels.rainbow G",
+          "startLine": 29,
+          "endLine": 33
         }
       ]
     }
@@ -78,32 +461,278 @@
       "path": "proofs/Lax902677Proofs/Results.lean",
       "conclusion": "Lax902677.Harmonious.sufficiently_large_trees_are_harmonious",
       "assumptions": [],
-      "description": "Away from stars, delete a leaf. The remaining tree admits a bijection\nto the residues modulo the original number of edges, with distinct edge\nsums. Exactly one sum is missing. Subtracting the label of the parent\nfrom that sum gives the label of the deleted leaf.\n\nIf a vertex has almost all other vertices as leaf neighbours, removing\nthose leaves gives a bounded rooted tree. An integer labelling of this\ntree survives reduction modulo any sufficiently large modulus. The root\nhas label zero, so each restored leaf contributes its own label as a sum."
+      "description": "This direct proof uses only the standard Lean axioms. For the intermediate claims, follow the proof by cases in the proof network.\n\nAway from stars, delete a leaf. The remaining tree admits a bijection\nto the residues modulo the original number of edges, with distinct edge\nsums. Exactly one sum is missing. Subtracting the label of the parent\nfrom that sum gives the label of the deleted leaf.\n\nIf a vertex has almost all other vertices as leaf neighbours, removing\nthose leaves gives a bounded rooted tree. An integer labelling of this\ntree survives reduction modulo any sufficiently large modulus. The root\nhas label zero, so each restored leaf contributes its own label as a sum."
     },
     {
       "id": "Lax902677Proofs.Results.multiplicities",
       "path": "proofs/Lax902677Proofs/Results.lean",
       "conclusion": "Lax902677.Multiplicities.harmonious_trees_exact_counts",
       "assumptions": [],
-      "description": "A tree with $m$ edges has $m+1$ vertices. The $m$ nonempty fibres of\nthe vertex labelling therefore have exactly one extra element between\nthem. The edge-sum map is injective between two sets of size $m$ and\nis consequently bijective."
+      "description": "This direct proof checks the full argument independently of the concept statements.\n\nA tree with $m$ edges has $m+1$ vertices. The $m$ nonempty fibres of\nthe vertex labelling therefore have exactly one extra element between\nthem. The edge-sum map is injective between two sets of size $m$ and\nis consequently bijective."
+    },
+    {
+      "id": "Lax902677Proofs.Route.atRoot",
+      "path": "proofs/Lax902677Proofs/Route.lean",
+      "conclusion": "Lax902677.AtRoot.two_at_root",
+      "assumptions": [],
+      "description": "With only two nontrivial branches at the root, the construction chooses integer labels for both branches together. It permits zero to occur twice so the edge sums can stay among the vertex labels."
+    },
+    {
+      "id": "Lax902677Proofs.Route.belowRoot",
+      "path": "proofs/Lax902677Proofs/Route.lean",
+      "conclusion": "Lax902677.BelowRoot.two_below_root",
+      "assumptions": [],
+      "description": "The designated root has just one neighbour. In the two-branch configuration below it, the proof distinguishes a fork at distance three from the remaining paired configuration. In both constructions the original root keeps label zero."
+    },
+    {
+      "id": "Lax902677Proofs.Route.byCases",
+      "path": "proofs/Lax902677Proofs/Route.lean",
+      "conclusion": "Lax902677.Harmonious.sufficiently_large_trees_are_harmonious",
+      "assumptions": [
+        "Lax902677.ManyLeaves.restore_many",
+        "Lax902677.SingleLeaf.restore_one"
+      ],
+      "description": "Count the leaves adjacent to each vertex. Let $K$ come from the single-leaf result. The many-leaf result works for **every** $K$, so use it with this same value and take the larger size threshold.",
+      "sections": [
+        {
+          "title": "The split",
+          "markdown": "* If $q(v)+K+3\\le n$ everywhere, delete a leaf, take a rainbow bijection and restore the missing sum.\n* Otherwise a root has more than $n-K-3$ leaf neighbours. Strip them all, label the bounded core and return the leaves.\n\nBoth constructions give a surjection modulo $n-1$ with distinct sums. Numbering the vertices does not change the graph or its edge count, which is $n-1$."
+        }
+      ]
+    },
+    {
+      "id": "Lax902677Proofs.Route.byCounting",
+      "path": "proofs/Lax902677Proofs/Route.lean",
+      "conclusion": "Lax902677.Multiplicities.harmonious_trees_exact_counts",
+      "assumptions": [
+        "Lax902677.Harmonious.sufficiently_large_trees_are_harmonious"
+      ],
+      "description": "All $m$ residues occur among the $m+1$ vertex labels. Each fibre has at least one element and there is just one extra element. The $m$ edge sums lie in a set of size $m$, so their injectivity gives bijectivity."
+    },
+    {
+      "id": "Lax902677Proofs.Route.concentration",
+      "path": "proofs/Lax902677Proofs/Route.lean",
+      "conclusion": "Lax902677.Concentration.bounded_prefix",
+      "assumptions": [
+        "Lax902677.Dense.large_skeleton",
+        "Lax902677.Spread.spread_leaves"
+      ],
+      "description": "A putative counterexample eventually avoids both successful constructions. The first exclusion leaves only a vanishing fraction of nonleaves. The second bounds the leaf counts after rank $K$ by a harmonic tail. Together they force the first $K$ parents to account for almost every vertex."
+    },
+    {
+      "id": "Lax902677Proofs.Route.dense",
+      "path": "proofs/Lax902677Proofs/Route.lean",
+      "conclusion": "Lax902677.Dense.large_skeleton",
+      "assumptions": [
+        "Lax902677.Parents.rainbow_from_parents",
+        "Lax902677.Paths.rainbow_from_paths"
+      ],
+      "description": "A nonleaf of a nontrivial tree belongs to the skeleton. Split at $n^{1-2\\delta}$ leaf parents. At equality either construction applies. Take the larger of the two thresholds."
+    },
+    {
+      "id": "Lax902677Proofs.Route.hubs",
+      "path": "proofs/Lax902677Proofs/Route.lean",
+      "conclusion": "Lax902677.Hubs.hub_completion",
+      "assumptions": [],
+      "description": "Remove the leaves at the hubs and study the remaining skeleton. The proof separates the ordinary construction from the case where extra vertices must be kept in reserve. Both give assignments that can be extended at the hubs."
+    },
+    {
+      "id": "Lax902677Proofs.Route.integers",
+      "path": "proofs/Lax902677Proofs/Route.lean",
+      "conclusion": "Lax902677.Integer.rooted_integers",
+      "assumptions": [
+        "Lax902677.AtRoot.two_at_root",
+        "Lax902677.BelowRoot.two_below_root"
+      ],
+      "description": "Count the nontrivial branches after setting aside leaves adjacent to the root. The general reduction leaves two exceptional configurations. One is centred at the root. In the other, the root is a leaf and the two branches occur at its neighbour. Insert the two constructions into that reduction."
+    },
+    {
+      "id": "Lax902677Proofs.Route.manyLeaves",
+      "path": "proofs/Lax902677Proofs/Route.lean",
+      "conclusion": "Lax902677.ManyLeaves.restore_many",
+      "assumptions": [
+        "Lax902677.Modular.uniform_modulus"
+      ],
+      "description": "Remove the leaves at the chosen root. The remaining core has at most $K+2$ vertices, so the uniform modulus bound applies. At the root, the new edge sum equals the new leaf label.",
+      "sections": [
+        {
+          "title": "Why the counts fit exactly",
+          "markdown": "If $t$ leaves were removed, the old tree has $m-t$ edges and hence precisely $t$ unused sums modulo $m$. Assign these sums to the $t$ leaves. Every missing vertex label belongs to this set because every old sum is already an old vertex label."
+        }
+      ]
+    },
+    {
+      "id": "Lax902677Proofs.Route.oneLeaf",
+      "path": "proofs/Lax902677Proofs/Route.lean",
+      "conclusion": "Lax902677.SingleLeaf.restore_one",
+      "assumptions": [
+        "Lax902677.Rainbow.rainbow_away_from_stars"
+      ],
+      "description": "Deleting a leaf decreases the order by one and can increase another vertex's leaf count by at most one. The two units of slack preserve the rainbow hypothesis.",
+      "sections": [
+        {
+          "title": "The extension formula",
+          "markdown": "If the missing sum is $c$ and the neighbour of the deleted leaf has label $a$, give the leaf $c-a$. The only new edge now has sum $c$. The old bijection already used every residue."
+        }
+      ]
+    },
+    {
+      "id": "Lax902677Proofs.Route.parents",
+      "path": "proofs/Lax902677Proofs/Route.lean",
+      "conclusion": "Lax902677.Parents.rainbow_from_parents",
+      "assumptions": [],
+      "description": "Hold back leaves at distinct parents. For each reserved leaf the two resources used by a choice are a vertex label and that label translated by the parent's label. A matching argument and the final repairs allocate both resources."
+    },
+    {
+      "id": "Lax902677Proofs.Route.paths",
+      "path": "proofs/Lax902677Proofs/Route.lean",
+      "conclusion": "Lax902677.Paths.rainbow_from_paths",
+      "assumptions": [],
+      "description": "The skeleton has few leaves and hence few branch points. Select disjoint path segments with degree-two interiors. The construction leaves three gaps per selected path, then fills the gaps while controlling both labels and sums."
+    },
+    {
+      "id": "Lax902677Proofs.Route.rainbowBijection",
+      "path": "proofs/Lax902677Proofs/Route.lean",
+      "conclusion": "Lax902677.Rainbow.rainbow_away_from_stars",
+      "assumptions": [
+        "Lax902677.Concentration.bounded_prefix",
+        "Lax902677.Hubs.hub_completion"
+      ],
+      "description": "Suppose the conclusion fails. We could choose larger and larger counterexamples whose distance from a star tends to infinity.",
+      "sections": [
+        {
+          "title": "Extract the hubs",
+          "markdown": "Concentration gives a fixed number of parents accounting for almost all leaves. Take a subsequence on which their normalized leaf counts converge. Keep exactly those with positive limits. They form a nonempty set of hubs."
+        },
+        {
+          "title": "The contradiction",
+          "markdown": "Every hub has growing deficit, even the largest one. Hub completion gives rainbow bijections along the subsequence for all sufficiently large indices. Each tree of the subsequence was chosen to have none."
+        }
+      ]
+    },
+    {
+      "id": "Lax902677Proofs.Route.reduceModulo",
+      "path": "proofs/Lax902677Proofs/Route.lean",
+      "conclusion": "Lax902677.Modular.uniform_modulus",
+      "assumptions": [
+        "Lax902677.Integer.rooted_integers"
+      ],
+      "description": "There are finitely many rooted graphs of bounded order on numbered vertices. Choose an integer labelling of each rooted tree and bound the largest difference of labels. All edge sums are labels, so this same bound protects their distinctness after reduction."
+    },
+    {
+      "id": "Lax902677Proofs.Route.spread",
+      "path": "proofs/Lax902677Proofs/Route.lean",
+      "conclusion": "Lax902677.Spread.spread_leaves",
+      "assumptions": [],
+      "description": "The index $j$ gives $j+1$ groups of size at least $q_j$. The construction takes equal parts from those groups and completes the labelling in stages. The formal proof identifies the displayed decreasing counts with the sorted list used in the construction."
     }
   ],
   "capture": {
     "formatVersion": 1,
-    "digest": "c404883a8ad7f6bac632f7665852e257f02e2c35ae6076c659e71cab76db332f",
-    "sourceCommit": "a66dc77fcc80893af13431d412f6731378cdf5a4",
+    "digest": "5a90ab3ed31a1394f59c91acd30174f74654d3a8164479234ff0ffd99d8821e8",
+    "sourceCommit": "32df011ea054f088c1826c9bcc670ef57b4dfa37",
     "leanToolchain": "leanprover/lean4:v4.33.0",
     "mathlibCommit": "db584cd6d46c92f209a44c0f1c829460d327499d",
     "files": [
       {
+        "path": "concepts/ir/Lax902677/AtRoot.c",
+        "bytes": 1322,
+        "sha256": "baf78ebe4c879c780f2e0ba58688e89d999b00bb5dab2860d778c4e3a9436152"
+      },
+      {
+        "path": "concepts/ir/Lax902677/AtRoot.c.hash",
+        "bytes": 16,
+        "sha256": "ed73c8edf1f499575388c0909acb291929d0c6381c0ff79ea0d8873e78cdcdcc"
+      },
+      {
+        "path": "concepts/ir/Lax902677/BelowRoot.c",
+        "bytes": 1328,
+        "sha256": "cf819d161cf7414ad3164898bb596b3dceeb07543fef0ef32da2e2a8369b8abd"
+      },
+      {
+        "path": "concepts/ir/Lax902677/BelowRoot.c.hash",
+        "bytes": 16,
+        "sha256": "e740ce59d5b2451035bfb1e5f6f6331b534bf5ca8afb1ae6111cf0250599c290"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Concentration.c",
+        "bytes": 1540,
+        "sha256": "cbe5903cbba658199b4afa7e4564b733acff94bffd5dc3c61f3235e6e7da7235"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Concentration.c.hash",
+        "bytes": 16,
+        "sha256": "7040a1f7f633e4757ddfc989c886caa12ed171b0f12d4908d1c9c62757c03d5d"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Dense.c",
+        "bytes": 1527,
+        "sha256": "4e08cccaa80892b4115f049773deafd9d1b08b74967498f3e789fa0f59ac4b38"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Dense.c.hash",
+        "bytes": 16,
+        "sha256": "45235b0fdd9eba301b445e8c372fd2a158e1c7e49f8fd4da3dabdeb2dcbf86a8"
+      },
+      {
         "path": "concepts/ir/Lax902677/Harmonious.c",
-        "bytes": 1625,
-        "sha256": "c0845b8ec857c627f325d85aec7ba514d4ef2710dd9a7b125b93ad882321de2a"
+        "bytes": 2087,
+        "sha256": "af1cbc6ec8817351812c6873a3355c5201904b7167f99307acdb92ca00b7ba5d"
       },
       {
         "path": "concepts/ir/Lax902677/Harmonious.c.hash",
         "bytes": 16,
-        "sha256": "36da248b4a2b9d76a922f40481480104d91722b1650cec9ba69886857f4c1388"
+        "sha256": "4fa4871c6e0d4c885eaa3b185e8fd1e68e29025a3fbec73efe8499d24ce2348d"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Hubs.c",
+        "bytes": 1587,
+        "sha256": "9c22d4baa6efade89e243d9320105811058033e6fdf25d510bc76355a87672ce"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Hubs.c.hash",
+        "bytes": 16,
+        "sha256": "9f0e9f6427940631fe77a8826ca91802b66f8e8448e27bd296bd68b6b9d09782"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Integer.c",
+        "bytes": 1540,
+        "sha256": "e5b7db3e4a447e4ba6da914fc6c676a4011a7cfa8a316ed57a3c41d7bf2da1b0"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Integer.c.hash",
+        "bytes": 16,
+        "sha256": "3045610d17c31cccd70ca08e1c194a03e5f117d57262c67e25e560db6ce7ffe5"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Labels.c",
+        "bytes": 4012,
+        "sha256": "7e96d7ef5e9d53d3a497f86376c1611c7e4f76dc308d8826e0bfc09f240d9841"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Labels.c.hash",
+        "bytes": 16,
+        "sha256": "8278f492bab38a1a2ce4e7d3622af8ea2a1c69aac8fb81441f02c0c8e6496e1f"
+      },
+      {
+        "path": "concepts/ir/Lax902677/ManyLeaves.c",
+        "bytes": 1321,
+        "sha256": "d4284a2f5faac7acb31a2412e7dc402a4e4210b9290b9a368c5f9792bd33a412"
+      },
+      {
+        "path": "concepts/ir/Lax902677/ManyLeaves.c.hash",
+        "bytes": 16,
+        "sha256": "fce538d30a8059ac5db00dff400dd46c60b644c01cdcd2b6d1488a6282288e2f"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Modular.c",
+        "bytes": 1315,
+        "sha256": "9c835cbed65eaead8edd088c729446df24ffcf5aad8bbb02e24e99401fbca390"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Modular.c.hash",
+        "bytes": 16,
+        "sha256": "d7f9b15838d7e1baf81e5d9ed16210c646e9f39a147da725449c6090d73e8000"
       },
       {
         "path": "concepts/ir/Lax902677/Multiplicities.c",
@@ -116,89 +745,559 @@
         "sha256": "d716aa1ef28b54e7809407a4156f7e23c85bca84dbb458a36bc2bfe6d0f1732a"
       },
       {
+        "path": "concepts/ir/Lax902677/Parents.c",
+        "bytes": 1318,
+        "sha256": "67b8353055d05dc19caec755cc31bbf06d01e3171d8593f106bcd122a024f5a9"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Parents.c.hash",
+        "bytes": 16,
+        "sha256": "9b501529ca0cc6fa0398c178785db6485c084587320ea45b9e9e22891a91f09f"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Paths.c",
+        "bytes": 1314,
+        "sha256": "741b1b26f2ba53d1f06bfb3cdeb12059a7bd7608a20c7040da465875082daa78"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Paths.c.hash",
+        "bytes": 16,
+        "sha256": "d9a93b20206022cc7faa2ecb873dd9e0cc79ddf2cbb7626c52b7bf26c6f698bf"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Rainbow.c",
+        "bytes": 1546,
+        "sha256": "7db071137d3aaafa94981478810bcd2ae7a6c48ed11f06c3ef5ee10b2be14733"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Rainbow.c.hash",
+        "bytes": 16,
+        "sha256": "48a029a825aad208936880f57c6deaf471eb1ba95df44b54694f230137df511e"
+      },
+      {
+        "path": "concepts/ir/Lax902677/RootLabels.c",
+        "bytes": 1318,
+        "sha256": "dd0be730c0c259448abf9400543b1b0902201c63679c1325d4ca042e7c91d683"
+      },
+      {
+        "path": "concepts/ir/Lax902677/RootLabels.c.hash",
+        "bytes": 16,
+        "sha256": "00c884e2595f9404c15136493998fe1fec545c1967924a7779ad25a3a105d4b7"
+      },
+      {
+        "path": "concepts/ir/Lax902677/SingleLeaf.c",
+        "bytes": 1321,
+        "sha256": "04c5cf12a8330c78365e35c77e34dcc828ab10c246d0285139176c3841b11792"
+      },
+      {
+        "path": "concepts/ir/Lax902677/SingleLeaf.c.hash",
+        "bytes": 16,
+        "sha256": "c22298a2cbffb38e3f8d4bcf4fa090778c11427f4de9313d2a6311d9a19fa507"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Skeleton.c",
+        "bytes": 1607,
+        "sha256": "0fb3e975fc87d857b57d3b2913029ab757925b626b34b1753e9c7e2ec81a165e"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Skeleton.c.hash",
+        "bytes": 16,
+        "sha256": "6b829046ebaf4528eb2e763cb85baaa9929194e147e9da8c19881ed3c499b5f9"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Spread.c",
+        "bytes": 1316,
+        "sha256": "8ab2a1f01a53e4e8bbde1778cb9f37aa000c2a632d781ec8d19c4cf76a463009"
+      },
+      {
+        "path": "concepts/ir/Lax902677/Spread.c.hash",
+        "bytes": 16,
+        "sha256": "9cdbaebc6ec5882969cf1ef1c2e9a6908b3f018bf4741549bcd890f62afba14b"
+      },
+      {
         "path": "concepts/ir/Lax902677.c",
-        "bytes": 1551,
-        "sha256": "48aee09d6b169195e1ed0d5d293b4a20375ec38974bcfaf67e55657f4f4bcf4d"
+        "bytes": 5127,
+        "sha256": "34153858930793263d0c0e565a2cb6ca16885b69a87e2ed99645ccbeaa9c7cc2"
       },
       {
         "path": "concepts/ir/Lax902677.c.hash",
         "bytes": 16,
-        "sha256": "775a9bc6f11e72cb26c0dd8214bbcd51934b2a305030ce8e557be3f087ecf10b"
+        "sha256": "03f339937e51727d0ee930401135099c78c59c8c8673f63a05e8dd1cc20baf5f"
+      },
+      {
+        "path": "concepts/lib/Lax902677/AtRoot.ilean",
+        "bytes": 1580,
+        "sha256": "fb2f12d78b83366ba3573a12d24ffd4e71cbed8b6bd6d50d77daf852f63978ec"
+      },
+      {
+        "path": "concepts/lib/Lax902677/AtRoot.ilean.hash",
+        "bytes": 16,
+        "sha256": "4ffbfd768d99346b516b8d826656337a0e23279b88cc7396573bbfb20ff7d04b"
+      },
+      {
+        "path": "concepts/lib/Lax902677/AtRoot.olean",
+        "bytes": 9320,
+        "sha256": "c215084eac9897221391527bd6a3aa51b26a011d0531f847846c6ed20a61a2b0"
+      },
+      {
+        "path": "concepts/lib/Lax902677/AtRoot.olean.hash",
+        "bytes": 16,
+        "sha256": "ed0ec74afea71223e13ff2a4fcfe42fb9731539c8bea647348243a544f21bd24"
+      },
+      {
+        "path": "concepts/lib/Lax902677/AtRoot.trace",
+        "bytes": 2072,
+        "sha256": "5c33d0c75bfa37609da4ecbcbde8896de9ca6c94ca5f52a212c06a6baed55b62"
+      },
+      {
+        "path": "concepts/lib/Lax902677/BelowRoot.ilean",
+        "bytes": 2541,
+        "sha256": "34b3d8a05e275d5041b231c933b49520ba99266927eca9339b22fbf54d4c6d70"
+      },
+      {
+        "path": "concepts/lib/Lax902677/BelowRoot.ilean.hash",
+        "bytes": 16,
+        "sha256": "fda62a30df62d2c48e7fd60e8a88405abb0bc3b3d4c427b6cbcde65b44c7cd3f"
+      },
+      {
+        "path": "concepts/lib/Lax902677/BelowRoot.olean",
+        "bytes": 14528,
+        "sha256": "828fb2bb44cbe358ef034018598a8f136752cacf5ce3badcbe2c803f9950fbd3"
+      },
+      {
+        "path": "concepts/lib/Lax902677/BelowRoot.olean.hash",
+        "bytes": 16,
+        "sha256": "f0882c17de2ae52420387fd8f4ad5b4b5d0d1e588191bff7611024e6fcb8a524"
+      },
+      {
+        "path": "concepts/lib/Lax902677/BelowRoot.trace",
+        "bytes": 2093,
+        "sha256": "b2fa03398b48de0a5609813a7b6b1fb1ebd4bdb450640ee0441e68eeb4a83036"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Concentration.ilean",
+        "bytes": 2240,
+        "sha256": "c4aff43fe3d647410d0e066334eb1d98309eb418fd0cba9efd17808946e6204e"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Concentration.ilean.hash",
+        "bytes": 16,
+        "sha256": "854048afc641e180285a1a9a8707f918dee3869c4e71b41ec67576d26cd8ba71"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Concentration.olean",
+        "bytes": 14392,
+        "sha256": "ce18d29fe5bdbb63488633b78ce416a40af60d34931c6905505258250809a731"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Concentration.olean.hash",
+        "bytes": 16,
+        "sha256": "08079421f953915f0dd802908001d38f57bbd0f0f0375a9af8576eb3f50b0392"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Concentration.trace",
+        "bytes": 2249,
+        "sha256": "755a7fcdfd7338df085338fdcc5981c34afc93bdea56667828f2a4126318700f"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Dense.ilean",
+        "bytes": 1608,
+        "sha256": "09a833e40ce75f6bb08c721e9cdd8e88f512ddd7e65495fb6d7d2d7cad3fa773"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Dense.ilean.hash",
+        "bytes": 16,
+        "sha256": "388952f9b25db464c7f6f471be0b881cad183cc8950b86cc0f8084f7d4a78178"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Dense.olean",
+        "bytes": 11208,
+        "sha256": "5d6ea60c923b2eefc851f541d93ae31d7886d1e9e9e9f3123572daf4fba50477"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Dense.olean.hash",
+        "bytes": 16,
+        "sha256": "bf361d043c96a3f2d904e4d91a69cb58205639ab4a2c40153dd4a60d9e277995"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Dense.trace",
+        "bytes": 2195,
+        "sha256": "72b40c34204e968a46fe2597fc45b6fd658e4b30101265283195ec387d2d8ac2"
       },
       {
         "path": "concepts/lib/Lax902677/Harmonious.ilean",
-        "bytes": 2399,
-        "sha256": "c770da9d52180c3133acbea082e2683c2112d572ab430e20b378623a47a55f64"
+        "bytes": 2485,
+        "sha256": "91be386212cd279e2bc329af448c36915987a6c491ce2e5a922c8e469d8b366a"
       },
       {
         "path": "concepts/lib/Lax902677/Harmonious.ilean.hash",
         "bytes": 16,
-        "sha256": "7d7780a23513ff027350ce13b6719a45d77232886c63847bba372f15d24bec63"
+        "sha256": "654567e5f90e7d55872281a13dd16c230e9155d164c445b91a20323c04caf7b0"
       },
       {
         "path": "concepts/lib/Lax902677/Harmonious.olean",
-        "bytes": 14160,
-        "sha256": "e957330d03ea3a72a7ba89f37c8b4c85c727c28e7468ba2c2f9550c737ee4eaa"
+        "bytes": 15200,
+        "sha256": "a505250fefb4d714b05a450f08569ea05ef941bc8e1694950d872a954d85b3a7"
       },
       {
         "path": "concepts/lib/Lax902677/Harmonious.olean.hash",
         "bytes": 16,
-        "sha256": "f424982e6418a97d3ee2c1bf9d321a46f3270c05ebf6ca44a13609a4652ed75b"
+        "sha256": "ea63c5af861896004d6c58a4c84d529af870fabf8bc63395f114b68b8edddcdf"
       },
       {
         "path": "concepts/lib/Lax902677/Harmonious.trace",
-        "bytes": 2315,
-        "sha256": "f39c330410a72010ee4085f6c5f1934702fc5326a7df997b567b6d605b3197a1"
+        "bytes": 2607,
+        "sha256": "e630dd63209caded4dc0aa748a73e14cd37fe17fdd020a843d4debb64b717fc1"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Hubs.ilean",
+        "bytes": 2773,
+        "sha256": "e94ccf4d8fb5ee0bd2fdfaebeab5d23cc642761c6333fbdcf307c72926011fee"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Hubs.ilean.hash",
+        "bytes": 16,
+        "sha256": "7722859ffaec0e2028b94ad00dcb74e10cfa9eebc2ba89749cf9c4d247b187f0"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Hubs.olean",
+        "bytes": 21656,
+        "sha256": "6b3ec4dbaba53811f9335c59c693a5a98242e5910ac40537d4c2b3360a12a0b0"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Hubs.olean.hash",
+        "bytes": 16,
+        "sha256": "e1be1e98169cbae964ae0dbec995eeead78b69cf872965a07c985d01783f9e70"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Hubs.trace",
+        "bytes": 2246,
+        "sha256": "d96bea34ff865928d08a712b01fcff98131802829b9e57598e7d2264ac7288a4"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Integer.ilean",
+        "bytes": 1015,
+        "sha256": "421acd57d790475d1bc7795eb8659d7897d0719595b03514fcb10aa1f71e54c4"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Integer.ilean.hash",
+        "bytes": 16,
+        "sha256": "ce454bc331e132356b94a2132565f553c164660ffa20ac7fc9b63e1995f8cf79"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Integer.olean",
+        "bytes": 7312,
+        "sha256": "b186dcd9fa54171b931cd9d954574d49d712bf2f78be309805f03f13c4247b0e"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Integer.olean.hash",
+        "bytes": 16,
+        "sha256": "7847c57cf6320be5d99074c10714de88327c3d76c107728f776378dca40f931c"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Integer.trace",
+        "bytes": 2215,
+        "sha256": "c31d2871ffc06f3a88e098e4aa24019aa3be18205b20daba7ce7be6e6af6ceae"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Labels.ilean",
+        "bytes": 3826,
+        "sha256": "68179a67b7c598c0c92df4c8f35162e9cdf98c13608f68c433778e3cadfaf0ce"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Labels.ilean.hash",
+        "bytes": 16,
+        "sha256": "d8ae42c3cdefbdf11232513fd6d9dae729f0fed9d3b32e20b3be4f391e2629f1"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Labels.olean",
+        "bytes": 38040,
+        "sha256": "1a1b934acd796bd31b541d8fec44553504a4cbae59bb949e23b74ba4d264fca5"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Labels.olean.hash",
+        "bytes": 16,
+        "sha256": "bf3e096cd08bb73870ecd2fb824f8adbe7ec89f863b14f92958cfb35d0c5fd3e"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Labels.trace",
+        "bytes": 2287,
+        "sha256": "841422ab5f24e9724a375ac4d565315d0e06e94b461e968192d74cbf16c6eb1a"
+      },
+      {
+        "path": "concepts/lib/Lax902677/ManyLeaves.ilean",
+        "bytes": 1312,
+        "sha256": "60f16365ac76f57586a676eabc2fff0f27f04bac0bda222fd33b59ed3fd98ea4"
+      },
+      {
+        "path": "concepts/lib/Lax902677/ManyLeaves.ilean.hash",
+        "bytes": 16,
+        "sha256": "ad07897d02b7f20b8227c7734c3167e02bb18fe7a1a14de6d440bd2712aec8cd"
+      },
+      {
+        "path": "concepts/lib/Lax902677/ManyLeaves.olean",
+        "bytes": 10104,
+        "sha256": "963abdf1e0c964113ced1fe9bc97744cc1fb5cd2f6e4aa13917f839f73af11a4"
+      },
+      {
+        "path": "concepts/lib/Lax902677/ManyLeaves.olean.hash",
+        "bytes": 16,
+        "sha256": "fcee3db07643db80f75f6dfcf7b54a6c612e59bc0d8edd2ef547265a6785702c"
+      },
+      {
+        "path": "concepts/lib/Lax902677/ManyLeaves.trace",
+        "bytes": 2094,
+        "sha256": "ad321ab32d1d755e55ecebd6704488ef76f40ac8843c3d69c67dbde8b077d142"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Modular.ilean",
+        "bytes": 1971,
+        "sha256": "685ac3562fc80704b10ab79eb2b7f2a151cbc42a7650b3a2d9039636460e2da9"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Modular.ilean.hash",
+        "bytes": 16,
+        "sha256": "39417ec05e6115642d82366d59c33d0c07e0e968538593232bb38b81a98f74a4"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Modular.olean",
+        "bytes": 12776,
+        "sha256": "787d176fdb262e7fbda4d23ec5dce3f839400cb6021a85da134555f958e1e91c"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Modular.olean.hash",
+        "bytes": 16,
+        "sha256": "6dca16028a96067fe7105628ec1cc873ba61a131288b0b59a4f479d31376c478"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Modular.trace",
+        "bytes": 2073,
+        "sha256": "3377d9f4dd97c6959aea7bbf6674a05b48f3ccafb34c66a3018d636be5a99f6f"
       },
       {
         "path": "concepts/lib/Lax902677/Multiplicities.ilean",
         "bytes": 3263,
-        "sha256": "6b39226f83029dd08f60f4afb0beb5bf2405c95e43472248cbe028af2dcf5003"
+        "sha256": "491e31e2615ab2fbb1a94127dc977b657a8192f3cee75c65142a57fc7ad9869d"
       },
       {
         "path": "concepts/lib/Lax902677/Multiplicities.ilean.hash",
         "bytes": 16,
-        "sha256": "9e49121a7dc3cadce0a0056e78b76d4c781a89c1956a85a4b73c2fe8e6721026"
+        "sha256": "7528fcd960141dd3ae9359eb55168d42094ab7141362d0d3f0c8a872d550b7fb"
       },
       {
         "path": "concepts/lib/Lax902677/Multiplicities.olean",
-        "bytes": 39032,
-        "sha256": "9a3a49a713e0c2319d25b40a722186b9d548458b6afe49e8146fa6c5d4fc6ffc"
+        "bytes": 39272,
+        "sha256": "cc2f22d7a48d80d4f1613603d64a0416305eae8d9da8c75cdc375ec8a2ded9af"
       },
       {
         "path": "concepts/lib/Lax902677/Multiplicities.olean.hash",
         "bytes": 16,
-        "sha256": "a8c2d3c1cb22c5dc78594acecb4b3ff7abe4f237897409218f08b00e80243e94"
+        "sha256": "ebab502b6f0b3719ecccc59566ed9fb11b8eae5cad6e8b77e585d1cb184ad171"
       },
       {
         "path": "concepts/lib/Lax902677/Multiplicities.trace",
         "bytes": 2128,
-        "sha256": "db77fc367d02e23ab6794d9ae404fff0fb2b95f2f1ead1cd1990fa46e95bc25d"
+        "sha256": "992df235a71626353a62100674fdb94b76cdad71540edf18ac4ce7ceca17883c"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Parents.ilean",
+        "bytes": 2980,
+        "sha256": "b0d6e07e8b48defc0b455e0e2e7a10a35fd9c9b4bd24b82c138e15dd057d8a02"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Parents.ilean.hash",
+        "bytes": 16,
+        "sha256": "145be0658e8cc54eb566ea42f087351002cf4f45abbe8fb8fa5359894a2c76ae"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Parents.olean",
+        "bytes": 16000,
+        "sha256": "9aac6a32e47760f740693111bd00d35383a46757ad77d8b5200b40d5b062fca1"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Parents.olean.hash",
+        "bytes": 16,
+        "sha256": "73e2c96f289ad5a64fb8397c7407b9a986e61f87c51130829947befdadf5a3bd"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Parents.trace",
+        "bytes": 2075,
+        "sha256": "ce8a68bdd67cfdd63180715c6bd3c557cbd0a56344410eeaf0612fd3d5fbd702"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Paths.ilean",
+        "bytes": 2883,
+        "sha256": "007451a641dea8863fac707ba14eba9a45bff55c4d41333ce7f0b37be6221519"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Paths.ilean.hash",
+        "bytes": 16,
+        "sha256": "f037cb24fb69afd682098823407d9c2ced907c4df72794f24d19bb6e63e610d4"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Paths.olean",
+        "bytes": 16032,
+        "sha256": "533dc6503f77ee0b89ba56f9c829d88db949ab3471f41339ca173648b88d7514"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Paths.olean.hash",
+        "bytes": 16,
+        "sha256": "f148ed4c042c7bdccaa7a355b6c1916b3ccdf772e5601ecdf6a3cf8f75c68f1b"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Paths.trace",
+        "bytes": 2061,
+        "sha256": "bd3339a9e494dd15b24bd565db1e4795f891fc8c48e9ab30c0a5cc904d875179"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Rainbow.ilean",
+        "bytes": 1368,
+        "sha256": "9a6c4f5f8333a78c6e51e754cfc2addba6d0bc3fb9058aca4809d71b67eb4480"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Rainbow.ilean.hash",
+        "bytes": 16,
+        "sha256": "838ee13ac867e04cee674983004cc43d0a9902c0630778b022489f0293e6ac8e"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Rainbow.olean",
+        "bytes": 9752,
+        "sha256": "37850ab01621936f9910ab152d48a064975cac2b54c469eae6947cd0918a4738"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Rainbow.olean.hash",
+        "bytes": 16,
+        "sha256": "765e0af5a22194256d0ea8fce72062220efc1e13b2bf6166c4ffb9ed247ab2e5"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Rainbow.trace",
+        "bytes": 2226,
+        "sha256": "8a3dd7d2e919bbded8f18165fbcb946b712989a01338c0ed218ae77bda1dba3b"
+      },
+      {
+        "path": "concepts/lib/Lax902677/RootLabels.ilean",
+        "bytes": 1327,
+        "sha256": "0cff61b9cbb66408338de4e465707151049c1fbd08c9f3a3132a2cfc5c6f429c"
+      },
+      {
+        "path": "concepts/lib/Lax902677/RootLabels.ilean.hash",
+        "bytes": 16,
+        "sha256": "9c047a0e4da2ae3082c6dec9124f0464a70c70a4f2d4e34e6a167b24e65b55cf"
+      },
+      {
+        "path": "concepts/lib/Lax902677/RootLabels.olean",
+        "bytes": 11096,
+        "sha256": "542ed4ad03c1fe3453e7a089e394aa63cd610de458831277733ab6f3d9c82d17"
+      },
+      {
+        "path": "concepts/lib/Lax902677/RootLabels.olean.hash",
+        "bytes": 16,
+        "sha256": "e4e5193499b12d455ee29b5c91716692aa8c4623d82ac45a5d4d7d6f0c2c9e61"
+      },
+      {
+        "path": "concepts/lib/Lax902677/RootLabels.trace",
+        "bytes": 2092,
+        "sha256": "0bf8166929e61a6b9343ae798fa9aac0ad1b67fb174f6c49aad64ab13ac36b9f"
+      },
+      {
+        "path": "concepts/lib/Lax902677/SingleLeaf.ilean",
+        "bytes": 1253,
+        "sha256": "381cf3b05f53f488876ba7ce7afb54be1ec0e476d96516d479d4aa701747c963"
+      },
+      {
+        "path": "concepts/lib/Lax902677/SingleLeaf.ilean.hash",
+        "bytes": 16,
+        "sha256": "2c955bf3ee39a6509781e8c9fb7b5b5ba295899a9644560775740b17136f0dd6"
+      },
+      {
+        "path": "concepts/lib/Lax902677/SingleLeaf.olean",
+        "bytes": 9776,
+        "sha256": "7e088da1b9177fca68cf34f4cb8d66e75a576e9a35da1667781fc6fb2cb06e6a"
+      },
+      {
+        "path": "concepts/lib/Lax902677/SingleLeaf.olean.hash",
+        "bytes": 16,
+        "sha256": "a40d59df511bf3bba0e973c15ac828f12fe42b944888aa3c62c4618751dfb0a4"
+      },
+      {
+        "path": "concepts/lib/Lax902677/SingleLeaf.trace",
+        "bytes": 2094,
+        "sha256": "db4c89a1422d32e9e764a1fc476e5466577ece5fac3aa0fb1f8c20ca049f9c10"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Skeleton.ilean",
+        "bytes": 3542,
+        "sha256": "d7fa147f099ef2eb448f742be9b3914747119e1c3dced6c1c6e926248be29659"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Skeleton.ilean.hash",
+        "bytes": 16,
+        "sha256": "66994e13d7dfde09a4f83c82a83a17de5900e2de66523f09cade5a0c49cd473a"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Skeleton.olean",
+        "bytes": 21064,
+        "sha256": "7be5eda4afae42a548ff69b9501ad07dba86889f7925ebdaada5ef1e487356cd"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Skeleton.olean.hash",
+        "bytes": 16,
+        "sha256": "bb12f624e5ced58053d5c60521877f6ed503c18f9b4f3780788a05144780e18f"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Skeleton.trace",
+        "bytes": 2282,
+        "sha256": "514dcb2ad23c992ed6ce4c167e9a4372b58de70280f2d530a3bd71b85aaadf0e"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Spread.ilean",
+        "bytes": 4141,
+        "sha256": "31237a7a0981ec28e45ebb9aa515f3d6ec092574991040875cba24561d1a1b53"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Spread.ilean.hash",
+        "bytes": 16,
+        "sha256": "56915803ee72a0e2634a5c78467201c1c704df0437346cf906f86856ce039ef2"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Spread.olean",
+        "bytes": 23048,
+        "sha256": "92ab09cddc78ee575cefbc03a5e233ed0025a08c4fa70113b459a9016f244b95"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Spread.olean.hash",
+        "bytes": 16,
+        "sha256": "145e023a5b8e1f66d342d013bf3f50735ff39b9a35adf169a0bade2665bfaa3e"
+      },
+      {
+        "path": "concepts/lib/Lax902677/Spread.trace",
+        "bytes": 2068,
+        "sha256": "0071af0c1b72d000cadabe9e7cbda79fa5ec91729afe132cb9540c5c70d5a54f"
       },
       {
         "path": "concepts/lib/Lax902677.ilean",
-        "bytes": 169,
-        "sha256": "1bb2c1849e047e4ca1e2e06de447b7d5c27416ba577fc6ac7c56f398f158396b"
+        "bytes": 817,
+        "sha256": "1cbd42e4c575e77a89521493367ed64fcb54ccedc2705dff51e20aa042e9ef32"
       },
       {
         "path": "concepts/lib/Lax902677.ilean.hash",
         "bytes": 16,
-        "sha256": "bb5d225b0103bfaeeb648267fb5f993d63bc8bf87b88d23ba58ec752a1e022cb"
+        "sha256": "342f31a3f37623b225dcbc7963b753b9944e5668ac3f05011eef321606914d26"
       },
       {
         "path": "concepts/lib/Lax902677.olean",
-        "bytes": 1640,
-        "sha256": "86d391721e7201412407eaed2b8995dcabee7134f8482794d98b52dadab86231"
+        "bytes": 3352,
+        "sha256": "a4f1cf94a9284f6de4fc4072906f1deb5174a26ce1fff9e11df10f461a70b463"
       },
       {
         "path": "concepts/lib/Lax902677.olean.hash",
         "bytes": 16,
-        "sha256": "fae28afd6a6e7a092fd0813a1cbfab70ec6bd0a7247d9dce6001b5f7b1199a41"
+        "sha256": "a233cfc02713452f538c22f6abb117cf2b56336ea6edb64b6ad50c8bcf460d36"
       },
       {
         "path": "concepts/lib/Lax902677.trace",
-        "bytes": 2184,
-        "sha256": "f6faa8bbabce25402645cade98ef8f714541b43a4016c91c4ebf7802c130bbd0"
+        "bytes": 4447,
+        "sha256": "103ffd864d2de33961720589ca69311ce5a406dac9d0df2c9b22389e80792b96"
       },
       {
         "path": "concepts/package/lake-manifest.json",
@@ -211,19 +1310,99 @@
         "sha256": "2df9e21a6ff4cdf5ea4f41911caa798ee6a56f7a48d76576012ccdc7ff93a9cc"
       },
       {
+        "path": "concepts/package/Lax902677/AtRoot.lean",
+        "bytes": 644,
+        "sha256": "5bc4dca892cf7833d837ac62d84c3cc0e679972d16205f0e360f5dca53616eda"
+      },
+      {
+        "path": "concepts/package/Lax902677/BelowRoot.lean",
+        "bytes": 874,
+        "sha256": "aeef22d9f05eb348944f151a0d91ecc9eff17d09c0d562b2116ef605ab4a0c3a"
+      },
+      {
+        "path": "concepts/package/Lax902677/Concentration.lean",
+        "bytes": 953,
+        "sha256": "171c2d11a553011d9c2263fccce826852f511bea727876ff51749e51b57e1974"
+      },
+      {
+        "path": "concepts/package/Lax902677/Dense.lean",
+        "bytes": 666,
+        "sha256": "a3438d761480a8d7cd0e9d8e4bbd4e7bfa788ec67e70fcbfee37ecc06421f7fb"
+      },
+      {
         "path": "concepts/package/Lax902677/Harmonious.lean",
-        "bytes": 1019,
-        "sha256": "28a65ce5c0bca0ed9aca272300efd8d4a312369fd829692c57b79c63eea358fc"
+        "bytes": 1891,
+        "sha256": "62e64feb9e6e9b7d7ab33eef14bb004f29a3eef4e1e9ab4c429cf506e4a1014d"
+      },
+      {
+        "path": "concepts/package/Lax902677/Hubs.lean",
+        "bytes": 1621,
+        "sha256": "ad1638810025af5de4a22748595cbb7486dea4212362ccb2c80e3264a1eb72c3"
+      },
+      {
+        "path": "concepts/package/Lax902677/Integer.lean",
+        "bytes": 766,
+        "sha256": "e509e21f7aeb3a30083a2d7c96bc32d90dbfe0af4f29d89596e358adbb93c955"
+      },
+      {
+        "path": "concepts/package/Lax902677/Labels.lean",
+        "bytes": 1335,
+        "sha256": "c06272c6a85beea1bf91052dc09b5d9c70cef7b4e016cb2ae41d4d128563e371"
+      },
+      {
+        "path": "concepts/package/Lax902677/ManyLeaves.lean",
+        "bytes": 1025,
+        "sha256": "fd87f7803991e0ad54167e509ab1b276aa64a44bb17dd6fae0425e8f27ee0e61"
+      },
+      {
+        "path": "concepts/package/Lax902677/Modular.lean",
+        "bytes": 960,
+        "sha256": "eb03b215481dda9b8c20aa846ab06a2c03dd3c439f03325251d3696d9b33b46d"
       },
       {
         "path": "concepts/package/Lax902677/Multiplicities.lean",
-        "bytes": 1083,
-        "sha256": "31eafb8dc0b2ce9010c044eb583518a9022774116623c22075f19e7e8fe090b3"
+        "bytes": 1328,
+        "sha256": "dde23378998d459c694e617caa883edbfffe3b8dc2e312869f0b237fd5b5da61"
+      },
+      {
+        "path": "concepts/package/Lax902677/Parents.lean",
+        "bytes": 933,
+        "sha256": "36c73a7f33633700bc0e33b4dc428348e6116da130ded3bed83a7c3405e1334a"
+      },
+      {
+        "path": "concepts/package/Lax902677/Paths.lean",
+        "bytes": 963,
+        "sha256": "2e8d9172f5bbc514b63e8a86f230f9833d5aab27d4651a1e52676f4c9f16d47b"
+      },
+      {
+        "path": "concepts/package/Lax902677/Rainbow.lean",
+        "bytes": 738,
+        "sha256": "4c9e194e80a4d3a864b980330bea3ddea08585c3d1b15194e5035861906821c4"
+      },
+      {
+        "path": "concepts/package/Lax902677/RootLabels.lean",
+        "bytes": 801,
+        "sha256": "bff185b3665383f72b202ba71b494c0a58b88702574647894017f59eab371154"
+      },
+      {
+        "path": "concepts/package/Lax902677/SingleLeaf.lean",
+        "bytes": 830,
+        "sha256": "c41b71e4a23bd9633ddfdd32fb9727fa166d00986addbfea7d901d45fb108198"
+      },
+      {
+        "path": "concepts/package/Lax902677/Skeleton.lean",
+        "bytes": 1026,
+        "sha256": "67a4171b0d6f4683507e485c0c37d197a771cfd1fbfa8867dae79fda40e01562"
+      },
+      {
+        "path": "concepts/package/Lax902677/Spread.lean",
+        "bytes": 1317,
+        "sha256": "ac4a29f9d3804b9bf029c29b9f82a6f1997e1af702e51a8119a6597a58e00acd"
       },
       {
         "path": "concepts/package/Lax902677.lean",
-        "bytes": 60,
-        "sha256": "1ad17cebcb53345b0106e18175915c112776877cadab986232283ac130ec2c58"
+        "bytes": 468,
+        "sha256": "fb9686265e42f12059379154c8caf8a031e5dbf2fd683b75ad642250f00d2428"
       },
       {
         "path": "concepts/package/lean-toolchain",
@@ -2451,6 +3630,16 @@
         "sha256": "0c7632f8116880236207324926f82edef4b1e975725fd24377a4f1dec07dacba"
       },
       {
+        "path": "proofs/ir/Lax902677Proofs/Route.c",
+        "bytes": 1842,
+        "sha256": "d32ee02580256fafdae69aca677bf17caae160adb1adaa359bc2b8e9c4c0b0d7"
+      },
+      {
+        "path": "proofs/ir/Lax902677Proofs/Route.c.hash",
+        "bytes": 16,
+        "sha256": "966b4cbbb796d24401d48cf0061c0a4ebaf850776d4ee55eaea424ff067129b0"
+      },
+      {
         "path": "proofs/ir/Lax902677Proofs/ShallowBranches.c",
         "bytes": 69928,
         "sha256": "6f3c576f74c94aed52814e71e564275c6eb92c00c4d8b4f6ece1b77e05556997"
@@ -2572,13 +3761,13 @@
       },
       {
         "path": "proofs/ir/Lax902677Proofs.c",
-        "bytes": 68409,
-        "sha256": "39a3de3c7c8ba229c15e626576900b3ad6c7a7228ecd8d2e31fc044a043d2bd4"
+        "bytes": 68655,
+        "sha256": "230a21203857a6dd9abc35a24d17d9e425640f5857be569156a1cb0a307ef9fc"
       },
       {
         "path": "proofs/ir/Lax902677Proofs.c.hash",
         "bytes": 16,
-        "sha256": "143797368c9bb49c9f562a079be17f10decc24d00447ebb80e9f9691724316aa"
+        "sha256": "8455b59d809cc058a9085dee0948cb3dba0190b134d3052e4adb13bb7187576b"
       },
       {
         "path": "proofs/lib/Lax902677Proofs/ArrowAssignment.ilean",
@@ -7958,27 +9147,27 @@
       {
         "path": "proofs/lib/Lax902677Proofs/Results.ilean",
         "bytes": 3831,
-        "sha256": "c41b35c14564312c90f8fb193e90a9d65a15feefa40316510a14ce25133bfffd"
+        "sha256": "a418d54d2a51a9832a13a5b86c62aa1c59a780ba44421b91cd8dbbf59c070e68"
       },
       {
         "path": "proofs/lib/Lax902677Proofs/Results.ilean.hash",
         "bytes": 16,
-        "sha256": "807a501deaf5c105d9beffebd3cd4c5bea4753b233c737586dfa816eed8bad76"
+        "sha256": "2b638d384377c9fc8d95b06fa1c274e38cbb5af2189639c349887103fdf1676e"
       },
       {
         "path": "proofs/lib/Lax902677Proofs/Results.olean",
-        "bytes": 21864,
-        "sha256": "48508130a26b93ba69cb518de2a1e65c2c963f14b238ce37c8cd5d5323351883"
+        "bytes": 22080,
+        "sha256": "770a533794c0bbbb40cea05db2b54b7d6f2514ef7df3bf0b3f6e93927a92c65d"
       },
       {
         "path": "proofs/lib/Lax902677Proofs/Results.olean.hash",
         "bytes": 16,
-        "sha256": "af3597bae4cb159a15d41a2fcf55047fc7229da6d9c0410735902af7165be1d3"
+        "sha256": "a4031f6ec5428ee572da225ecf0c80b3e4712958896f8e8aec98f46b43d303a8"
       },
       {
         "path": "proofs/lib/Lax902677Proofs/Results.trace",
         "bytes": 2495,
-        "sha256": "eda9bf5bddb3c4ebaceb72f866669ef28f67556f7325dde46de25bb4d1940f86"
+        "sha256": "0708494336e427709064a7ee18cedf76bee97b085af3ed9a3111afcbfe0cf43d"
       },
       {
         "path": "proofs/lib/Lax902677Proofs/RootedCertificates.ilean",
@@ -8129,6 +9318,31 @@
         "path": "proofs/lib/Lax902677Proofs/RootedRowAssignment.trace",
         "bytes": 3101,
         "sha256": "7bfbc49f2e7ec3e05fa24c5f9f4d098ae09703cc47151cdd45d2d5c899ba4f66"
+      },
+      {
+        "path": "proofs/lib/Lax902677Proofs/Route.ilean",
+        "bytes": 49663,
+        "sha256": "15f0990126925c1af747add2223206f72d505b64a6d567aa5dbf5a24eae59cd2"
+      },
+      {
+        "path": "proofs/lib/Lax902677Proofs/Route.ilean.hash",
+        "bytes": 16,
+        "sha256": "e4c5778ac457c7b81e9755166418775b22d8ac47bb0d5652a108791754211878"
+      },
+      {
+        "path": "proofs/lib/Lax902677Proofs/Route.olean",
+        "bytes": 664680,
+        "sha256": "d13acb2deae6bd9eff34b56da769248303447cfdd306f7fc230e54ad54eecd46"
+      },
+      {
+        "path": "proofs/lib/Lax902677Proofs/Route.olean.hash",
+        "bytes": 16,
+        "sha256": "d4e01cf4c4331c7c556f66c404d138cfbf66c2fa19e955224eec9d5d2b0bb0c8"
+      },
+      {
+        "path": "proofs/lib/Lax902677Proofs/Route.trace",
+        "bytes": 2481,
+        "sha256": "75a799df493cc42dbd3970e83fcb904a19ba5dd95a6afc01bcfb69a98cc982ef"
       },
       {
         "path": "proofs/lib/Lax902677Proofs/ShallowBranches.ilean",
@@ -8432,28 +9646,28 @@
       },
       {
         "path": "proofs/lib/Lax902677Proofs.ilean",
-        "bytes": 13631,
-        "sha256": "5c6031278ebe88cf69074d8e63adc1cbe38c75dfc2dcfb182a48aaa8a0c940b4"
+        "bytes": 13675,
+        "sha256": "494d572a48e5ba3caad7b79d3fdb9fad560f22302a72d476ef2fd992f97573bd"
       },
       {
         "path": "proofs/lib/Lax902677Proofs.ilean.hash",
         "bytes": 16,
-        "sha256": "3808dfdd129ceb65a3974903946eeccc22c37b7bab046a42ede7e5fb9d42f845"
+        "sha256": "2818252ba0cc8ecad7182811c345aab27933278d66331d23ff505938c26ce61b"
       },
       {
         "path": "proofs/lib/Lax902677Proofs.olean",
-        "bytes": 28416,
-        "sha256": "d0b0406de1626aa712c5721075021aa660549d90f137f71a2c01ca739d35e858"
+        "bytes": 28520,
+        "sha256": "966d57649ae4ed39ea4318b4517143b2d8a00ee8b72932521b07b2e5acaca274"
       },
       {
         "path": "proofs/lib/Lax902677Proofs.olean.hash",
         "bytes": 16,
-        "sha256": "3ca9dd939a7a8d7aca1bd297dcbbd352892bfdf44cf33b26392c042b1e54c0cb"
+        "sha256": "21b63cdf8027a2a292902d331116cdd0fe3d87c2abf824663bce1605f31f2a97"
       },
       {
         "path": "proofs/lib/Lax902677Proofs.trace",
-        "bytes": 45423,
-        "sha256": "6667d17e66927e577fdeb41005a77186bbdec7288fc8989251e7578894eb66a8"
+        "bytes": 45571,
+        "sha256": "ac07cb384797b94bdc0e27d09b196aae78c5680ad142cd9f12d105cd9ef90077"
       },
       {
         "path": "proofs/package/lake-manifest.json",
@@ -9542,8 +10756,8 @@
       },
       {
         "path": "proofs/package/Lax902677Proofs/Results.lean",
-        "bytes": 1997,
-        "sha256": "5763a8ec63c48940fb40173f2925dc350e0c4291c2ea3c173b5d846e76f40d08"
+        "bytes": 2214,
+        "sha256": "62efd2a384cd3831fd5ef0020adef0c5735d2d603296d29c08e2f4ad4fb5bb5a"
       },
       {
         "path": "proofs/package/Lax902677Proofs/RootedCertificates.lean",
@@ -9574,6 +10788,11 @@
         "path": "proofs/package/Lax902677Proofs/RootedRowAssignment.lean",
         "bytes": 17126,
         "sha256": "9e9def511333dbc61fdcb8b8f300e13ea200211bf0a2eb6267c8c8b0107bd341"
+      },
+      {
+        "path": "proofs/package/Lax902677Proofs/Route.lean",
+        "bytes": 20659,
+        "sha256": "8c22fc7f24838606c0a18417aff59323644ba757a7ba89cdc4aa80723f670c9b"
       },
       {
         "path": "proofs/package/Lax902677Proofs/ShallowBranches.lean",
@@ -9637,8 +10856,8 @@
       },
       {
         "path": "proofs/package/Lax902677Proofs.lean",
-        "bytes": 10036,
-        "sha256": "0e64f250d416d4e76edd00b8cff26d66936e99a53f6405a55f215a23b9f7bdbb"
+        "bytes": 10065,
+        "sha256": "a531991092112d50684c5e38c970d98211f2ba5073eb0ec695c2110b1dfeecb8"
       },
       {
         "path": "proofs/package/lean-toolchain",
@@ -9646,17 +10865,17 @@
         "sha256": "302cd63c54178885b89e669f33b38f12f4dd7ae7e5cac537b3203e3768d8fb2b"
       }
     ],
-    "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:c404883a8ad7f6bac632f7665852e257f02e2c35ae6076c659e71cab76db332f"
+    "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:5a90ab3ed31a1394f59c91acd30174f74654d3a8164479234ff0ffd99d8821e8"
   },
   "lastSubmission": {
-    "commentId": 7824194012,
-    "eventCreatedAt": "2026-12-17T23:13:25Z",
-    "record": "a4ba6ebb7f4a338c28f480cfe7bcb9855f6f687d67d4eb93b7cdcd264f657502",
-    "buildOutput": "84155f1162e353e726e5bd3761ef671e6486d94a7e7d4f071e077cd9cf95e623",
+    "commentId": 7825643636,
+    "eventCreatedAt": "2026-12-18T00:22:34Z",
+    "record": "6f4ca30d2a55b9068b97b0cedef0bf3d1637e64cbcb0131f7e7428628bf5e5c9",
+    "buildOutput": "cf2493ff1f78997876ef12db237c302894948ebca08370a7c0777c639ce88b03",
     "previous": {
-      "archiveSha": "2238c913edc4ea27a1736f8a5f3c8b781b5af474",
-      "record": "0baf865d871cecf001601c54865166b8615a89e9fd3268d640525cb1d2c65122",
-      "buildOutput": "b96efdc492df2f257cdfbf493997ae6dba549f978baf4e70f7ca26f46a538d73"
+      "archiveSha": "912503a7fa4616924d455e8c3e6fd5577406a4f3",
+      "record": "a4ba6ebb7f4a338c28f480cfe7bcb9855f6f687d67d4eb93b7cdcd264f657502",
+      "buildOutput": "5fbbfc0897fe9dc207ba0033ecd51f1ae2fb30500d1a24461a563b250fa81e96"
     }
   }
 }
