@@ -198,7 +198,7 @@
         "Lax610153.BitTree"
       ],
       "mathlibImports": [],
-      "sourceText": "import Lax610153.BitTree\n\n/-!\n---\ntitle: Binary stack programs\ntype: definition\n---\nA fixed four-stack machine has push, pop and two tests of the top of a\nstack. A finite syntax tree specifies the control flow. The execution\nrelation counts each push, pop and test, including the terminating test\nof an iteration.\n-/\nnamespace Lax610153.BitStacks\n\nopen Lax610153.BitTree\n\ninductive Stack where\n  | main\n  | left\n  | right\n  | count\n  deriving DecidableEq, Repr\n\nabbrev Config := Stack → List Bool\n\ndef stacks (main left right count : List Bool) : Config\n  | .main => main\n  | .left => left\n  | .right => right\n  | .count => count\n\ndef initial (x : List Bool) : Config := stacks x [] [] []\n\ndef Config.set (s : Config) (r : Stack) (x : List Bool) : Config :=\n  fun q => if q = r then x else s q\n\ninductive Test where\n  | nonempty\n  | topTrue\n  deriving DecidableEq, Repr\n\ndef Test.check (test : Test) : List Bool → Bool\n  | [] => false\n  | b :: _ => match test with\n    | .nonempty => true\n    | .topTrue => b\n\ninductive Code where\n  | skip\n  | push (r : Stack) (b : Bool)\n  | pop (r : Stack)\n  | seq (first next : Code)\n  | branch (r : Stack) (test : Test) (yes no : Code)\n  | iterate (body : Code) (r : Stack) (test : Test) (next : Code)\n  deriving Repr\n\n/-- An iteration executes its body, tests a stack, and on success executes\nthe continuation before repeating. An empty pop has no execution. -/\ninductive Runs : Code → Config → Config → ℕ → Prop where\n  | skip (s : Config) : Runs .skip s s 0\n  | push (s : Config) (r : Stack) (b : Bool) :\n      Runs (.push r b) s (s.set r (b :: s r)) 1\n  | pop {s : Config} {r : Stack} {b : Bool} {rest : List Bool} (h : s r = b :: rest) :\n      Runs (.pop r) s (s.set r rest) 1\n  | seq {first next : Code} {s mid out : Config} {i j : ℕ} :\n      Runs first s mid i → Runs next mid out j → Runs (.seq first next) s out (i+j)\n  | yes {r : Stack} {test : Test} {yes no : Code} {s out : Config} {i : ℕ} :\n      test.check (s r) = true → Runs yes s out i → Runs (.branch r test yes no) s out (i+1)\n  | no {r : Stack} {test : Test} {yes no : Code} {s out : Config} {i : ℕ} :\n      test.check (s r) = false → Runs no s out i → Runs (.branch r test yes no) s out (i+1)\n  | stop {body next : Code} {r : Stack} {test : Test} {s out : Config} {i : ℕ} :\n      Runs body s out i → test.check (out r) = false → Runs (.iterate body r test next) s out (i+1)\n  | more {body next : Code} {r : Stack} {test : Test} {s mid step out : Config} {i j k : ℕ} :\n      Runs body s mid i → test.check (mid r) = true → Runs next mid step j →\n      Runs (.iterate body r test next) step out k → Runs (.iterate body r test next) s out (i+j+k+1)\n\ndef moveBit (src dest : Stack) (b : Bool) : Code :=\n  .seq (.pop src) (.push dest b)\n\ndef flipStack (src dest : Stack) : Code :=\n  .iterate .skip src .nonempty (.branch src .topTrue (moveBit src dest true) (moveBit src dest false))\n\ndef clear (r : Stack) : Code :=\n  .iterate .skip r .nonempty (.pop r)\n\ndef scanStep (dest : Stack) : Code :=\n  .seq (.pop .count) (.branch .main .topTrue\n    (.seq (moveBit .main dest true) (.seq (.push .count true) (.push .count true)))\n    (moveBit .main dest false))\n\ndef scan (dest : Stack) : Code :=\n  .seq (.push .count true) (.iterate .skip .count .nonempty (scanStep dest))\n\ndef dropTree : Code := .seq (scan .left) (clear .left)\n\ndef swapTrees : Code :=\n  .seq (scan .left) (.seq (scan .right) (.seq (flipStack .left .main) (flipStack .right .main)))\n\ndef dupBit (b : Bool) : Code :=\n  .seq (.pop .left) (.seq (.push .main b) (.push .right b))\n\ndef dupReverse : Code :=\n  .iterate .skip .left .nonempty (.branch .left .topTrue (dupBit true) (dupBit false))\n\ndef copyTree : Code :=\n  .seq (scan .left) (.seq dupReverse (.seq (flipStack .right .left) (flipStack .left .main)))\n\ndef loopBody (body : Code) : Code := .seq body (.pop .main)\ndef trueFlag : Code := .seq (.pop .main) (.seq (.pop .main) (.pop .main))\ndef loopScan (body : Code) : Code := .iterate (loopBody body) .main .topTrue trueFlag\n\ndef compile : Prog → Code\n  | .skip => .skip\n  | .zero => .seq dropTree (.push .main false)\n  | .fst => .seq (.pop .main) (.seq swapTrees dropTree)\n  | .snd => .seq (.pop .main) dropTree\n  | .comp f g => .seq (compile f) (compile g)\n  | .pair f g =>\n    .seq copyTree (.seq (compile f) (.seq swapTrees (.seq (compile g) (.seq swapTrees (.push .main true)))))\n  | .test c y n =>\n    .seq copyTree (.seq (compile c)\n      (.branch .main .topTrue (.seq dropTree (compile y)) (.seq dropTree (compile n))))\n  | .loop body => .seq (loopScan (compile body)) (.pop .main)\n\nend Lax610153.BitStacks\n\nnamespace Lax610153.BitStacks\n\n/-- Interpret a post-tested loop using the same fuel accounting as its\nprimitive operations. One unit is reserved for each test. -/\ndef executeIteration (body next : ℕ → Config → Option (Config × ℕ))\n    (r : Stack) (test : Test) (fuel : ℕ) (s : Config) : Option (Config × ℕ) :=\n  match fuel with\n  | 0 => none\n  | remaining+1 => do\n    let (mid, i) ← body remaining s\n    if test.check (mid r) then\n      let (step, j) ← next (remaining-i) mid\n      let (out, k) ← executeIteration body next r test (remaining-i-j) step\n      return (out, i+j+k+1)\n    else\n      return (mid, i+1)\ntermination_by fuel\ndecreasing_by omega\n\n/-- Execute stack code with a budget for its primitive operations.\nSequencing itself carries no charge. -/\ndef execute (fuel : ℕ) (p : Code) (s : Config) : Option (Config × ℕ) :=\n  match p with\n  | .skip => some (s,0)\n  | .push r b =>\n    match fuel with\n    | 0 => none\n    | _+1 => some (s.set r (b :: s r),1)\n  | .pop r =>\n    match fuel, s r with\n    | _+1, _ :: tail => some (s.set r tail,1)\n    | _, _ => none\n  | .seq first next => do\n    let (mid, i) ← execute fuel first s\n    let (out, j) ← execute (fuel-i) next mid\n    return (out, i+j)\n  | .branch r test yes no =>\n    match fuel with\n    | 0 => none\n    | remaining+1 => do\n      let (out, i) ← if test.check (s r) then execute remaining yes s else execute remaining no s\n      return (out, i+1)\n  | .iterate body r test next =>\n    executeIteration (fun budget => execute budget body) (fun budget => execute budget next) r test fuel s\ntermination_by structural p\n\nend Lax610153.BitStacks\n",
+      "sourceText": "import Lax610153.BitTree\n\n/-!\n---\ntitle: Binary stack programs\ntype: definition\n---\nA fixed four-stack machine has push, pop and two tests of the top of a\nstack. A finite syntax tree specifies the control flow. The execution\nrelation counts each push, pop and test, including the terminating test\nof an iteration.\n-/\nnamespace Lax610153.BitStacks\n\nopen Lax610153.BitTree\n\ninductive Stack where\n  | main\n  | left\n  | right\n  | count\n  deriving DecidableEq, Repr\n\nabbrev Config := Stack → List Bool\n\ndef mkStackConfig (main left right count : List Bool) : Config\n  | .main => main\n  | .left => left\n  | .right => right\n  | .count => count\n\ndef initial (x : List Bool) : Config := mkStackConfig x [] [] []\n\ndef Config.set (s : Config) (r : Stack) (x : List Bool) : Config :=\n  fun q => if q = r then x else s q\n\ninductive Test where\n  | nonempty\n  | topTrue\n  deriving DecidableEq, Repr\n\ndef Test.check (test : Test) : List Bool → Bool\n  | [] => false\n  | b :: _ => match test with\n    | .nonempty => true\n    | .topTrue => b\n\ninductive Code where\n  | skip\n  | push (r : Stack) (b : Bool)\n  | pop (r : Stack)\n  | seq (first next : Code)\n  | branch (r : Stack) (test : Test) (yes no : Code)\n  | iterate (body : Code) (r : Stack) (test : Test) (next : Code)\n  deriving Repr\n\n/-- An iteration executes its body, tests a stack, and on success executes\nthe continuation before repeating. An empty pop has no execution. -/\ninductive Runs : Code → Config → Config → ℕ → Prop where\n  | skip (s : Config) : Runs .skip s s 0\n  | push (s : Config) (r : Stack) (b : Bool) :\n      Runs (.push r b) s (s.set r (b :: s r)) 1\n  | pop {s : Config} {r : Stack} {b : Bool} {rest : List Bool} (h : s r = b :: rest) :\n      Runs (.pop r) s (s.set r rest) 1\n  | seq {first next : Code} {s mid out : Config} {i j : ℕ} :\n      Runs first s mid i → Runs next mid out j → Runs (.seq first next) s out (i+j)\n  | yes {r : Stack} {test : Test} {yes no : Code} {s out : Config} {i : ℕ} :\n      test.check (s r) = true → Runs yes s out i → Runs (.branch r test yes no) s out (i+1)\n  | no {r : Stack} {test : Test} {yes no : Code} {s out : Config} {i : ℕ} :\n      test.check (s r) = false → Runs no s out i → Runs (.branch r test yes no) s out (i+1)\n  | stop {body next : Code} {r : Stack} {test : Test} {s out : Config} {i : ℕ} :\n      Runs body s out i → test.check (out r) = false → Runs (.iterate body r test next) s out (i+1)\n  | more {body next : Code} {r : Stack} {test : Test} {s mid step out : Config} {i j k : ℕ} :\n      Runs body s mid i → test.check (mid r) = true → Runs next mid step j →\n      Runs (.iterate body r test next) step out k → Runs (.iterate body r test next) s out (i+j+k+1)\n\ndef moveBit (src dest : Stack) (b : Bool) : Code :=\n  .seq (.pop src) (.push dest b)\n\ndef flipStack (src dest : Stack) : Code :=\n  .iterate .skip src .nonempty (.branch src .topTrue (moveBit src dest true) (moveBit src dest false))\n\ndef clear (r : Stack) : Code :=\n  .iterate .skip r .nonempty (.pop r)\n\ndef scanStep (dest : Stack) : Code :=\n  .seq (.pop .count) (.branch .main .topTrue\n    (.seq (moveBit .main dest true) (.seq (.push .count true) (.push .count true)))\n    (moveBit .main dest false))\n\ndef scan (dest : Stack) : Code :=\n  .seq (.push .count true) (.iterate .skip .count .nonempty (scanStep dest))\n\ndef dropTree : Code := .seq (scan .left) (clear .left)\n\ndef swapTrees : Code :=\n  .seq (scan .left) (.seq (scan .right) (.seq (flipStack .left .main) (flipStack .right .main)))\n\ndef dupBit (b : Bool) : Code :=\n  .seq (.pop .left) (.seq (.push .main b) (.push .right b))\n\ndef dupReverse : Code :=\n  .iterate .skip .left .nonempty (.branch .left .topTrue (dupBit true) (dupBit false))\n\ndef copyTree : Code :=\n  .seq (scan .left) (.seq dupReverse (.seq (flipStack .right .left) (flipStack .left .main)))\n\ndef loopBody (body : Code) : Code := .seq body (.pop .main)\ndef trueFlag : Code := .seq (.pop .main) (.seq (.pop .main) (.pop .main))\ndef loopScan (body : Code) : Code := .iterate (loopBody body) .main .topTrue trueFlag\n\ndef compile : Prog → Code\n  | .skip => .skip\n  | .zero => .seq dropTree (.push .main false)\n  | .fst => .seq (.pop .main) (.seq swapTrees dropTree)\n  | .snd => .seq (.pop .main) dropTree\n  | .comp f g => .seq (compile f) (compile g)\n  | .pair f g =>\n    .seq copyTree (.seq (compile f) (.seq swapTrees (.seq (compile g) (.seq swapTrees (.push .main true)))))\n  | .test c y n =>\n    .seq copyTree (.seq (compile c)\n      (.branch .main .topTrue (.seq dropTree (compile y)) (.seq dropTree (compile n))))\n  | .loop body => .seq (loopScan (compile body)) (.pop .main)\n\nend Lax610153.BitStacks\n\nnamespace Lax610153.BitStacks\n\n/-- Interpret a post-tested loop using the same fuel accounting as its\nprimitive operations. One unit is reserved for each test. -/\ndef executeIteration (body next : ℕ → Config → Option (Config × ℕ))\n    (r : Stack) (test : Test) (fuel : ℕ) (s : Config) : Option (Config × ℕ) :=\n  match fuel with\n  | 0 => none\n  | remaining+1 => do\n    let (mid, i) ← body remaining s\n    if test.check (mid r) then\n      let (step, j) ← next (remaining-i) mid\n      let (out, k) ← executeIteration body next r test (remaining-i-j) step\n      return (out, i+j+k+1)\n    else\n      return (mid, i+1)\ntermination_by fuel\ndecreasing_by omega\n\n/-- Execute stack code with a budget for its primitive operations.\nSequencing itself carries no charge. -/\ndef execute (fuel : ℕ) (p : Code) (s : Config) : Option (Config × ℕ) :=\n  match p with\n  | .skip => some (s,0)\n  | .push r b =>\n    match fuel with\n    | 0 => none\n    | _+1 => some (s.set r (b :: s r),1)\n  | .pop r =>\n    match fuel, s r with\n    | _+1, _ :: tail => some (s.set r tail,1)\n    | _, _ => none\n  | .seq first next => do\n    let (mid, i) ← execute fuel first s\n    let (out, j) ← execute (fuel-i) next mid\n    return (out, i+j)\n  | .branch r test yes no =>\n    match fuel with\n    | 0 => none\n    | remaining+1 => do\n      let (out, i) ← if test.check (s r) then execute remaining yes s else execute remaining no s\n      return (out, i+1)\n  | .iterate body r test next =>\n    executeIteration (fun budget => execute budget body) (fun budget => execute budget next) r test fuel s\ntermination_by structural p\n\nend Lax610153.BitStacks\n",
       "statements": []
     },
     {
@@ -2078,8 +2078,8 @@
   "proofs": [],
   "capture": {
     "formatVersion": 1,
-    "digest": "7ddc6591d138a7969f4e464fc8c04ae368a27f95fada9c19ae6c5fd191efd6e0",
-    "sourceCommit": "89031315062f63b306cb9fd042911953c238938d",
+    "digest": "b14d3d7ebda2f99d26ab159107e768e102ac65ef0df816ad8d05523a34272c74",
+    "sourceCommit": "d2c5b20cc124486d51b91e687beef6beebf21660",
     "leanToolchain": "leanprover/lean4:v4.33.0",
     "mathlibCommit": "db584cd6d46c92f209a44c0f1c829460d327499d",
     "files": [
@@ -2195,13 +2195,13 @@
       },
       {
         "path": "concepts/ir/Lax610153/BitStacks.c",
-        "bytes": 144861,
-        "sha256": "eb6519f7825571605b9bd4d521928f3b41534c74335c9a061f09cb0859e95b2c"
+        "bytes": 144896,
+        "sha256": "c8f07a96cca32ccfa179f5109946512d6fa81b2cb6e28ac552507cfb0fbba200"
       },
       {
         "path": "concepts/ir/Lax610153/BitStacks.c.hash",
         "bytes": 16,
-        "sha256": "0b26cdce8191950b7bf51f73a3230e3ee52944052525eabedfc349eae906251c"
+        "sha256": "c0e54068d4438cccddd214704d56af5ea9259bde6f3a08a96cf7c46faf3f4e16"
       },
       {
         "path": "concepts/ir/Lax610153/BitTree.c",
@@ -3821,7 +3821,7 @@
       {
         "path": "concepts/lib/Lax610153/BinaryTime.trace",
         "bytes": 3121,
-        "sha256": "37529cfac702ec55b7b9406617619faf36bb2b2fb6b56a0588ad287cb4a815df"
+        "sha256": "32e8db2deda0f227236c6bc5f0c5dc01739a1b63f164488a81c948985f53f77e"
       },
       {
         "path": "concepts/lib/Lax610153/BitDecoder.ilean",
@@ -3850,28 +3850,28 @@
       },
       {
         "path": "concepts/lib/Lax610153/BitStacks.ilean",
-        "bytes": 24863,
-        "sha256": "b11d5476717e842a99e337b52b47bfb1ed31d5de3f70c7696396f1375c18e6cd"
+        "bytes": 24926,
+        "sha256": "f3dba2fe50adfefa94f5bec1dbfd303b41cedb80bb3ca2b3cafd66dd5cbeb263"
       },
       {
         "path": "concepts/lib/Lax610153/BitStacks.ilean.hash",
         "bytes": 16,
-        "sha256": "c05ca44577bed4abe01aaf81cff6dab731f0eb0fe27c9b577d767a3d13d4de0b"
+        "sha256": "1cba1a34805a0991640016076df3ef560870ce633cc58fceaa63e1e5d71fda83"
       },
       {
         "path": "concepts/lib/Lax610153/BitStacks.olean",
-        "bytes": 802864,
-        "sha256": "670160324eb11d2b559dcd0d874cc8c4ae532291d99bf14965b95e1951e1e360"
+        "bytes": 802880,
+        "sha256": "7da8bb74426bf99176bc189daef5eb3d05fb43922a509033657e48c2f25e9896"
       },
       {
         "path": "concepts/lib/Lax610153/BitStacks.olean.hash",
         "bytes": 16,
-        "sha256": "4e62e7bd2ac867745aed101f4eadac4693a63851d7540c9547ead867face0ed0"
+        "sha256": "79b73e79bf4eff2c3e8fe7cfdc0fe5296a9feeb9aaa1147b4fd5eaf1c06bd064"
       },
       {
         "path": "concepts/lib/Lax610153/BitStacks.trace",
         "bytes": 2659,
-        "sha256": "40893417cdd70905aab0243cecabce3a4cfde8f4ae72db9eb851e3c27095a099"
+        "sha256": "c979594666e0c2fc690c991047ec26a34e728639760ccb54b353c6ee6c02a6d7"
       },
       {
         "path": "concepts/lib/Lax610153/BitTree.ilean",
@@ -4621,7 +4621,7 @@
       {
         "path": "concepts/lib/Lax610153/Faster.trace",
         "bytes": 3087,
-        "sha256": "658608b528aae4ae2c36e0a517e72e9d1c65957bedd0221153bcbe15344b30c8"
+        "sha256": "de4ca4e830994d4887d29d082d7685d57dfb5cbdf83e0fabddb7767b9f80e7af"
       },
       {
         "path": "concepts/lib/Lax610153/FastLift.ilean",
@@ -4671,7 +4671,7 @@
       {
         "path": "concepts/lib/Lax610153/FastTime.trace",
         "bytes": 2654,
-        "sha256": "12a741ca683cf8300dd10d83b889161eab25b22abf3008a33d5e57a735831cd3"
+        "sha256": "39a1fc812b7b4500c0fd54c58685dc1df53f836735957642a40bd2e990de429f"
       },
       {
         "path": "concepts/lib/Lax610153/FiniteBlocks.ilean",
@@ -5121,7 +5121,7 @@
       {
         "path": "concepts/lib/Lax610153/MainTime.trace",
         "bytes": 2658,
-        "sha256": "8ee683cebbdc47a3cf08c251299ef9c2741eb5ffb0ab368e67fd9d0236e7c4b3"
+        "sha256": "f9efe542fcdd820fe231a32d61a46829e4dd72fd99636e4094c333f479ce8f9b"
       },
       {
         "path": "concepts/lib/Lax610153/Mask.ilean",
@@ -5846,7 +5846,7 @@
       {
         "path": "concepts/lib/Lax610153/RectangleTheorems.trace",
         "bytes": 3097,
-        "sha256": "df88b5c666e13569b873cf7f65cead213b65efbb2cceefe1dc8bf2528254979d"
+        "sha256": "79632dee2a2f8def40d389e5c65370620d7cd9d908edf89bb3e7499ffcefaa23"
       },
       {
         "path": "concepts/lib/Lax610153/RefinedTable.ilean",
@@ -7146,7 +7146,7 @@
       {
         "path": "concepts/lib/Lax610153/WeightOperations.trace",
         "bytes": 2709,
-        "sha256": "91c970c7f89cb5bf2ab5b6a217bed9d5c6668070fbded706b865dff1480e1161"
+        "sha256": "bad3dd0ba98b39eecf2fcdb4920e43e632d7a98eead97a6beed0708d19a0f120"
       },
       {
         "path": "concepts/lib/Lax610153/WeightStages.ilean",
@@ -7171,7 +7171,7 @@
       {
         "path": "concepts/lib/Lax610153/WeightStages.trace",
         "bytes": 2982,
-        "sha256": "7134b20b9a4f75279d98dc19d84d31e097b96c00534a92777d71f2fbb1403264"
+        "sha256": "fc685461f4b6c552fde05fa69667f4af430994753a5397276b5af0797e2c6c12"
       },
       {
         "path": "concepts/lib/Lax610153/WholeStrips.ilean",
@@ -7296,7 +7296,7 @@
       {
         "path": "concepts/lib/Lax610153.trace",
         "bytes": 24103,
-        "sha256": "7886f7cea0a57b540d6e556649ef1cc187cf14e0fe1aa1b03d4665437eb4c70e"
+        "sha256": "033fd9fc8a6ff9dec08f3c8ba57c07cce75b10be28f62a1fb64a142141d61f29"
       },
       {
         "path": "concepts/package/lake-manifest.json",
@@ -7365,8 +7365,8 @@
       },
       {
         "path": "concepts/package/Lax610153/BitStacks.lean",
-        "bytes": 6272,
-        "sha256": "612789338fd49df341a35995b2a0791050bf5a0e16449dc08b4e69e14a15b18f"
+        "bytes": 6286,
+        "sha256": "f61e7af3cd9142d9ae963f13abc8b678e3655c06299daa83d2ae990afda872f3"
       },
       {
         "path": "concepts/package/Lax610153/BitTree.lean",
@@ -19721,7 +19721,7 @@
       {
         "path": "proofs/lib/Lax610153Proofs/ClosedTheorems.trace",
         "bytes": 3337,
-        "sha256": "7090ca0f6bdcffd0bcc6d8377b692b380e8bde361ff9c7846465e7b33e1facf7"
+        "sha256": "42559d66784e6377098b6c3828796a59430f6441d11d356914f2a84364d03bc1"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/CoarseGrid.ilean",
@@ -22271,7 +22271,7 @@
       {
         "path": "proofs/lib/Lax610153Proofs/Faster.trace",
         "bytes": 2904,
-        "sha256": "ee4f1c3340ea1c2ec4f5c8a56b8a2a6e250a6353eb19f098cea2b434e15170ba"
+        "sha256": "e6c998b7fb1ea8fa00e185df480270066fbd608c7ec12a65227306651f8287e6"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/FastHistory.ilean",
@@ -22421,7 +22421,7 @@
       {
         "path": "proofs/lib/Lax610153Proofs/FastTime.trace",
         "bytes": 2925,
-        "sha256": "037dd5200f20584325553c75c1690d09a883726906dd284e74307e1a209b5d55"
+        "sha256": "956d6b009f85d27e809d6b711a9ed018dd4c456954e9c070e031bcf84bab6cfb"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/FastTimeAccuracy.ilean",
@@ -22446,7 +22446,7 @@
       {
         "path": "proofs/lib/Lax610153Proofs/FastTimeAccuracy.trace",
         "bytes": 3014,
-        "sha256": "7a115ee4dbb98522eb31ab9b40da35973a09172ca8c6ddfd7e537b1ced1d8c28"
+        "sha256": "27bfa94c75c62b224361e263760361b66eb85e17812d50129e6cbc8ab89dfbb9"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/FastTimeCap.ilean",
@@ -22496,7 +22496,7 @@
       {
         "path": "proofs/lib/Lax610153Proofs/FastTimeGrowth.trace",
         "bytes": 3159,
-        "sha256": "cc8b7a89af9d8054092cd6586e726ff1a8bae7cf722108f8fe04ded27fa22764"
+        "sha256": "990e303e678b67730e5990feb67a9b16ebd16982845f6537cc6a091f8a0d212c"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/FastTimeTheorem.ilean",
@@ -22521,7 +22521,7 @@
       {
         "path": "proofs/lib/Lax610153Proofs/FastTimeTheorem.trace",
         "bytes": 3347,
-        "sha256": "24b6dcba9410a1fcaf4d2d458584a92c2d8b37266b451c617355f422346aa7d8"
+        "sha256": "0729ba80713f5c80a8d69b9ebae5fca66c856eb88d0ed7b60502383926a11524"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/FewComponents.ilean",
@@ -24646,7 +24646,7 @@
       {
         "path": "proofs/lib/Lax610153Proofs/InputLength.trace",
         "bytes": 2952,
-        "sha256": "d067465ef4adb3e1a225b9c83774ef10b377aeb40bc7a29d695bebac5a673399"
+        "sha256": "a471cd3f6e00548d498bf4ed78dac75e7e76192376673207224435b1acf7f9d0"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/InsertionLoss.ilean",
@@ -24761,17 +24761,17 @@
       {
         "path": "proofs/lib/Lax610153Proofs/InterpreterSpec.olean",
         "bytes": 647768,
-        "sha256": "9868b64f0805cc07fb2164f1eaf5d5fb36a38fd0f8672dd062d664db1b3e5aa5"
+        "sha256": "dd4724090386852c2ab1702b22929ddf1df13cec768ad588d0198a88c1fac8e0"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/InterpreterSpec.olean.hash",
         "bytes": 16,
-        "sha256": "c779cd04d67534cb009d1beb96ebafbfabca0d9e86f708fe9b0f685046c3f5dc"
+        "sha256": "b97d1dce9fa354a399a61f9384526d6471312d3d8a1affc79e98a6523563492f"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/InterpreterSpec.trace",
         "bytes": 2809,
-        "sha256": "771e9656a9bb12ac44e17de3593f99b288af555ed6ca6cf0f9715c6c1a9acb02"
+        "sha256": "98265c1c96c967392e4afc06d981202d08e6aec3c489d44075b5678b257db74b"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/IntervalGraph.ilean",
@@ -25721,7 +25721,7 @@
       {
         "path": "proofs/lib/Lax610153Proofs/MachineTheorem.trace",
         "bytes": 3346,
-        "sha256": "8f1809bf05c4b3b3814c65cf48ff9035b2c38e87a06bf2c6b82df697abefe748"
+        "sha256": "9d1aa18f862b57ef1a47e0931dd4eba4e8fed05ae3dfb178e94ed1e84b8f9a42"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/MagnitudeCompare.ilean",
@@ -25846,7 +25846,7 @@
       {
         "path": "proofs/lib/Lax610153Proofs/MainTheorem.trace",
         "bytes": 3327,
-        "sha256": "b7660ba3673404bb00d3490cd11b40aadf298efbe913d3f7cb0a0e4cbceb33cb"
+        "sha256": "48ad3103e0656eddebd016289809477684ea38a0f990d87fdc02d01b83eed86e"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/MakeDivision.ilean",
@@ -30571,7 +30571,7 @@
       {
         "path": "proofs/lib/Lax610153Proofs/RankedTime.trace",
         "bytes": 3621,
-        "sha256": "8d8e1e040dddac9a13232b72a303ba3a524489c6b0510b33338d3b3b3653ae70"
+        "sha256": "a4093608d6ab510491d9b47af4c0cee4bf5eeebd55f3117a4ebaf5c5227bf914"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/Ranking.ilean",
@@ -31046,7 +31046,7 @@
       {
         "path": "proofs/lib/Lax610153Proofs/RectangleTheorems.trace",
         "bytes": 3544,
-        "sha256": "2b06402d6ed668b8ee9e58dd0fa185203444886ecca348d53ab4271b925f9a95"
+        "sha256": "f441fb0e138c167006f9f0a6fa4fa8a9880160be18fe1091f1947847db5a1a63"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/RectangularTiling.ilean",
@@ -33746,107 +33746,107 @@
       {
         "path": "proofs/lib/Lax610153Proofs/StackAccess.trace",
         "bytes": 2781,
-        "sha256": "61bd740a581d4220f74c47a400fff566d8af3cba6625352d28b043804268d59a"
+        "sha256": "b5a29665658bc104334dec4868ee05f7a27ed88b76ebbd8bf5347cb2e7e60b66"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackCompile.ilean",
-        "bytes": 31330,
-        "sha256": "a75c229170ad88e51cedf1849ce2128cc5d4f96fef34c360183d830563da76d3"
+        "bytes": 31337,
+        "sha256": "c500baa629947d4f414fb0fbef1a151d75d57ea929b61ec6494d1335abb1544e"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackCompile.ilean.hash",
         "bytes": 16,
-        "sha256": "a7b7b17340f2353ffb1dd9da82d16956056ba2854248d08291fef24e7638c473"
+        "sha256": "d1444c8b6c3cd975464d29d727921fb74a105daef94b29f7eaec3e9e415c960f"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackCompile.olean",
-        "bytes": 567136,
-        "sha256": "918eac07fb31e2095011caf47a5b31a9cc2b487e047cbee1f8e087bee2b54b16"
+        "bytes": 567144,
+        "sha256": "ed417be16034976a2d9840e876a33494faa531ce441f2fea2b2d6c64939e3c97"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackCompile.olean.hash",
         "bytes": 16,
-        "sha256": "84f97dd1be28ef32170b5c70203d11e80341c1f0d6d79d3bb49101c56600ae27"
+        "sha256": "4cbab0a515ae282a2ba207a285571c86be193945908196518ac5877efe147735"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackCompile.trace",
         "bytes": 2809,
-        "sha256": "dca5019209326b33df20007cbf21f1cdfc236a8f3f9ba1fce081205b29ecc966"
+        "sha256": "c19d06f6db487538309bf15854c34c43fe2fc958d94420eeb4e5e163c47caa9a"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackScan.ilean",
-        "bytes": 29539,
-        "sha256": "f785f33927bfc2fd07ea85af6c9d91153910af25921c890fcb9fa2db4fd128c3"
+        "bytes": 29546,
+        "sha256": "69bb6296fcea3bb1d6553809cdb71a7a6403d0d8246e07b210d587e5334eb169"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackScan.ilean.hash",
         "bytes": 16,
-        "sha256": "5bbbfad59b8d7263fb35ab0c93bf66df60b5a6adda278cdf899a6793c2621279"
+        "sha256": "ee88d2103f4fa54f9735105a747e430a9c17376abcb1f98d77f34e8e9e80b90c"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackScan.olean",
-        "bytes": 332312,
-        "sha256": "00fbaabed16bddf29e02e87b9c4ed3c3cb6a3308140fc9458873b81942d53d51"
+        "bytes": 332320,
+        "sha256": "3cfebc7ffab61747c57ca57ac91f3dbd9087a9dcf40e84b1d46bbdba5ef487d1"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackScan.olean.hash",
         "bytes": 16,
-        "sha256": "d675caeeab0bd9dd95133ec7fc5af18092f699c3c46be2c00f71fbf8b04e4f4e"
+        "sha256": "3ef2bbc66e8789fdff11e2d4ac8e92fe867cace1a2682e2c3569319138a7bdc7"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackScan.trace",
         "bytes": 2767,
-        "sha256": "285c724f7eae70c15133b268415cf34954f9f680341b66fc66c3b2e6cd63dfe8"
+        "sha256": "f728953fd154b98703be58b87c88adb0e82010143e1a13058b55d91e51c9696d"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackTransfers.ilean",
-        "bytes": 19930,
-        "sha256": "2faa5950f7599846229d302f57fbf8b039d5046b82adbb7fadd5c77395d0ddfb"
+        "bytes": 19937,
+        "sha256": "8903038bd76807548b3dbf78700a7b63be97899eae2dd2685004ca9a688b0a12"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackTransfers.ilean.hash",
         "bytes": 16,
-        "sha256": "2391a39b93b7b8e345112ec62ba5c1b9ade14eef24608d3bc1b35211a828925b"
+        "sha256": "0bb83ab0afa18def79d1e5151b2bb16f3dd59d184b8b95819cc7090e697afe4b"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackTransfers.olean",
-        "bytes": 223744,
-        "sha256": "4aa12ea9a988f471f66ed81b8f5b7e450df43b862bc685cf7d06f72a2fd06ce9"
+        "bytes": 223752,
+        "sha256": "86e78ae866b6c7186441618ed29fa80d6b816d3aa00a882edee646b1076352e7"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackTransfers.olean.hash",
         "bytes": 16,
-        "sha256": "3af45ee1c7bc9278d4b549df23f52a82895c89d13b4790970f09cf40736dc24c"
+        "sha256": "1cc5bb167a618fdd60c15e551dafaabbe48780da94bfd6ab4b6daad490b68cdd"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackTransfers.trace",
         "bytes": 2825,
-        "sha256": "dc8115ba3004e907f0a4eec88218cc298c952225f6cdda675b08874d882fc4a2"
+        "sha256": "3cebd76dd1243ead60bb9e11957ae1f3c7a3ee902af0c13cf4dddd70e746d678"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackTrees.ilean",
-        "bytes": 12445,
-        "sha256": "5662b449a627931b0915a4854239b478e04111f04d1069b5b1397f2ada26034e"
+        "bytes": 12454,
+        "sha256": "fd0f20c27fc524949697a33b61f6efd8b5c6ee9569927d3dd750f6deb5324296"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackTrees.ilean.hash",
         "bytes": 16,
-        "sha256": "2e99574ee31650a00f7c6c927b56679483a5aff71adc3d031ba9f8e7538edbf4"
+        "sha256": "d033376a5ae4d58e7b54bb4423e37b222b5efddd9a5371845b7f7784bcf744df"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackTrees.olean",
-        "bytes": 163800,
-        "sha256": "f6c63781b3326733ec24a36258a22080be2f10199ac9765073944b1a1aa87607"
+        "bytes": 163808,
+        "sha256": "83c01731233197020347e4beaf323f65d28efc8f01be368fae1f9382dde35347"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackTrees.olean.hash",
         "bytes": 16,
-        "sha256": "bbfa79c9294e0f36ca7f804616a84f63304acec64a5658c6eaff5804b2c275fc"
+        "sha256": "fb49ccc08973e2bd19cf69c00c63f1f2fc97d36b4230176953dc03faa3d11fec"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StackTrees.trace",
         "bytes": 2966,
-        "sha256": "077a4a14cdf58357e42f7fea79d330e2bfac3c5f86124a0549ffd31decb4a2eb"
+        "sha256": "fce3a4c2e28353d19d94a5aec5ba91dc32e0c2d696ac1b52ad8383fef7b5c4db"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/StagePotential.ilean",
@@ -36096,7 +36096,7 @@
       {
         "path": "proofs/lib/Lax610153Proofs/WeightedTime.trace",
         "bytes": 3801,
-        "sha256": "6791b719429663d5ac787b9a9df04075750d6dd8b25db74c5c3303405b481ee4"
+        "sha256": "9abdd7685b1c63b9b779942dacf012fa22320604513103b49550e82eaf28cc3b"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/WeightOperations.ilean",
@@ -36121,7 +36121,7 @@
       {
         "path": "proofs/lib/Lax610153Proofs/WeightOperations.trace",
         "bytes": 3501,
-        "sha256": "0a275e6019193d0a2d089cf98d5bae2a52c6d270d0277b75fa142f518a95ccd9"
+        "sha256": "91161011e2fc3ab18d303a3d54b5ea11fa4a44f279608a66ed08659de027fc98"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/WeightScale.ilean",
@@ -36171,7 +36171,7 @@
       {
         "path": "proofs/lib/Lax610153Proofs/WeightStages.trace",
         "bytes": 4121,
-        "sha256": "1c6eceb72cecf498c4dea4029246e2ccea0e20295c85696b504ceac3c5c4092d"
+        "sha256": "f55039849c88655e67b8ad313c8c9129cd01bd6ae449f301ac01d703544025de"
       },
       {
         "path": "proofs/lib/Lax610153Proofs/WholeBlocks.ilean",
@@ -36446,7 +36446,7 @@
       {
         "path": "proofs/lib/Lax610153Proofs.trace",
         "bytes": 138100,
-        "sha256": "3993f40b5102d4024a35efdc1cf3364695eed6065231be692ac307bb129efb68"
+        "sha256": "31fa17ca636412080fc214941bdd784cfa199b2e586c70e15bcd3a4466750ed1"
       },
       {
         "path": "proofs/package/lake-manifest.json",
@@ -39975,23 +39975,23 @@
       },
       {
         "path": "proofs/package/Lax610153Proofs/StackCompile.lean",
-        "bytes": 6336,
-        "sha256": "115340da7a47bde227eb28048eaffe7f483514b850e33b5fe83289d6a1460de4"
+        "bytes": 6343,
+        "sha256": "918e13214902e94acf63f320e516224dc0a05dc40f58c8516d5f9f78cf7f9e1d"
       },
       {
         "path": "proofs/package/Lax610153Proofs/StackScan.lean",
-        "bytes": 6133,
-        "sha256": "3197ce056689b5ade36e9fb6fff376a8baa63078c299b82c8a6fcdef86c3d6f2"
+        "bytes": 6175,
+        "sha256": "9d0a6a9b646c033f51a87edc2da8529ee52d870e41557df38febe2fc0ea659cd"
       },
       {
         "path": "proofs/package/Lax610153Proofs/StackTransfers.lean",
-        "bytes": 5172,
-        "sha256": "b19a35b1d21bddbb62bc17a1c0beeea6eaadffe728c24833083100063d57ed2e"
+        "bytes": 5347,
+        "sha256": "f8e06e6ebf6ae85f28137fc5b3f95fa7803b75b7a8f160f99e194a39ce55c0c5"
       },
       {
         "path": "proofs/package/Lax610153Proofs/StackTrees.lean",
-        "bytes": 3228,
-        "sha256": "c7c830818500fa4f95e6b43a0bcc2a7141054b0b1df95ff059391d9f83e75b52"
+        "bytes": 3354,
+        "sha256": "ea1ea8fc1f7d3b447444f325dbf90b1009b83fe7b308b1db54756253fd2e5ea1"
       },
       {
         "path": "proofs/package/Lax610153Proofs/StagePotential.lean",
@@ -40519,17 +40519,17 @@
         "sha256": "302cd63c54178885b89e669f33b38f12f4dd7ae7e5cac537b3203e3768d8fb2b"
       }
     ],
-    "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:7ddc6591d138a7969f4e464fc8c04ae368a27f95fada9c19ae6c5fd191efd6e0"
+    "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:b14d3d7ebda2f99d26ab159107e768e102ac65ef0df816ad8d05523a34272c74"
   },
   "paper": {
     "folder": "paper",
     "main": "main.tex",
     "engine": "pdflatex",
     "pdf": {
-      "digest": "090f11c035f43ba5608b7db10a79eaef90505bf07fdb9e2bb020f3dd5b08fe48",
+      "digest": "9389e0f1ae10e5426cf29b0d1c78148d7a3c1be2703e07a4eeb26ce6777629e8",
       "bytes": 750938,
       "pages": 24,
-      "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:090f11c035f43ba5608b7db10a79eaef90505bf07fdb9e2bb020f3dd5b08fe48"
+      "registryBlob": "ghcr.io/lax-archive/lax-captures@sha256:9389e0f1ae10e5426cf29b0d1c78148d7a3c1be2703e07a4eeb26ce6777629e8"
     },
     "pageSizes": [
       [
@@ -42085,14 +42085,14 @@
     }
   },
   "lastSubmission": {
-    "commentId": 8030096686,
-    "eventCreatedAt": "2026-12-24T10:41:25Z",
-    "record": "645155367ec9d31e4f92f0f1ab819a359c0e0dd19353109c27a58800d398c0ed",
-    "buildOutput": "4f6515694e1e9511ccbadbc52aa59339a8a30ca2f92c45eec181f9efff72e3ba",
+    "commentId": 8031310670,
+    "eventCreatedAt": "2026-12-24T11:26:45Z",
+    "record": "634c71e2b0f1a0fffde8ddaef81008db007f2b9774e4a1299b871c75096c4de5",
+    "buildOutput": "a4bcf23c8f720371df361324a9aa55c6267eb1aa500fa3aaefde7488493f34db",
     "previous": {
-      "archiveSha": "bdb756a2aa5b20328b147136095eb35378534f77",
-      "record": "918fb45e85f0ae59bde44893346ac37ccf316e410731681c8f8fbe621590d442",
-      "buildOutput": "3558ebf9638218fe2c110cd93380d5d73f46215a0f669d9aa4791eeb7dd1e736"
+      "archiveSha": "695f68ade135f986f778210c6029bc173d412822",
+      "record": "645155367ec9d31e4f92f0f1ab819a359c0e0dd19353109c27a58800d398c0ed",
+      "buildOutput": "fd7c47b8989632656540ed206c0b69f5d78b667a986b74b19ef462f73a1b63b5"
     }
   }
 }
